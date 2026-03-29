@@ -97,7 +97,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10
 
       - name: Get pnpm store directory
         shell: bash
@@ -118,7 +118,7 @@ jobs:
         run: pnpm web:lint
 
       - name: Type check
-        run: pnpm --filter @archlens/web exec tsc --noEmit
+        run: pnpm --filter @archlens/web exec tsc -b --noEmit
 
       - name: Run tests
         run: pnpm web:test

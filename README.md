@@ -11,7 +11,7 @@ architecture graph.
 |------|---------|---------|
 | Python | 3.11+ | Backend API and worker |
 | Node.js | 20+ | Frontend build tooling |
-| pnpm | 9+ | Monorepo package manager |
+| pnpm | 10+ | Monorepo package manager |
 | Docker | 24+ | Container runtime |
 | Docker Compose | v2+ | Multi-service orchestration |
 
@@ -158,7 +158,7 @@ cd apps/api && mypy src/           # type check
 
 # Frontend
 pnpm web:lint                      # eslint
-cd apps/web && pnpm exec tsc --noEmit  # type check
+cd apps/web && pnpm exec tsc -b --noEmit  # type check
 ```
 
 ## Project Structure
