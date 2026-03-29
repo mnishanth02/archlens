@@ -53,7 +53,9 @@ class Node(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     type: Mapped[str] = mapped_column(String(100), index=True)
     name: Mapped[str] = mapped_column(String(255), index=True)
-    repo_id: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
+    repo_id: Mapped[str | None] = mapped_column(
+        ForeignKey("nodes.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     metadata_json: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, default=dict, server_default=sa.text("'{}'::jsonb"), nullable=False
     )
@@ -69,12 +71,14 @@ class Node(Base):
         nullable=False,
     )
 
+    aliases: Mapped[list["NodeAlias"]] = relationship(back_populates="node")
+
 
 class NodeAlias(Base):
     __tablename__ = "node_aliases"
     __table_args__ = (
         CheckConstraint(
-            "source IN ('manifest', 'import', 'annotation', 'manual')",
+            "source IN ('canonical', 'config', 'repo', 'module', 'match-rule', 'manual')",
             name="source_check",
         ),
         UniqueConstraint(
@@ -96,26 +100,26 @@ class NodeAlias(Base):
         nullable=False,
     )
 
-    node: Mapped[Node] = relationship()
+    node: Mapped["Node"] = relationship(back_populates="aliases")
 
 
 class ScanJob(Base):
     __tablename__ = "scan_jobs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'running', 'completed', 'failed', 'cancelled')",
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'partial')",
             name="status_check",
         ),
         CheckConstraint(
-            "trigger_type IN ('manual', 'scheduled', 'webhook')",
+            "trigger_type IN ('manual', 'scheduled', 'retry')",
             name="trigger_type_check",
         ),
     )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        String(50), index=True, nullable=False, server_default=sa.text("'pending'")
+        String(50), index=True, nullable=False, server_default=sa.text("'queued'")
     )
     trigger_type: Mapped[str] = mapped_column(
         String(50), nullable=False, server_default=sa.text("'manual'")
@@ -139,13 +143,19 @@ class ScanJob(Base):
         nullable=False,
     )
 
+    repo_statuses: Mapped[list["ScanRepoStatus"]] = relationship(back_populates="scan_job")
+
 
 class ScanRepoStatus(Base):
     __tablename__ = "scan_repo_status"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'cloning', 'scanning', 'done', 'error')",
+            "status IN ('queued', 'running', 'succeeded', 'failed')",
             name="status_check",
+        ),
+        CheckConstraint(
+            "retries >= 0 AND retries <= 3",
+            name="retries_check",
         ),
         UniqueConstraint(
             "scan_job_id",
@@ -165,7 +175,7 @@ class ScanRepoStatus(Base):
     repo_name: Mapped[str] = mapped_column(String(255), nullable=False)
     branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(
-        String(50), nullable=False, index=True, server_default=sa.text("'pending'")
+        String(50), nullable=False, index=True, server_default=sa.text("'queued'")
     )
     error_msg: Mapped[str | None] = mapped_column(Text, nullable=True)
     warnings: Mapped[list[str]] = mapped_column(
@@ -186,18 +196,19 @@ class ScanRepoStatus(Base):
         nullable=False,
     )
 
-    scan_job: Mapped[ScanJob] = relationship()
+    scan_job: Mapped["ScanJob"] = relationship(back_populates="repo_statuses")
 
 
 class Edge(Base):
     __tablename__ = "edges"
     __table_args__ = (
         CheckConstraint(
-            "type IN ('calls', 'publishes', 'subscribes', 'connects', 'depends_on')",
+            "type IN ('CONTAINS', 'CALLS', 'USES_DB', 'PUBLISHES_TO', "
+            "'CONSUMES_FROM', 'USES_CLOUD_RESOURCE')",
             name="type_check",
         ),
         CheckConstraint(
-            "status IN ('active', 'removed', 'suspected')",
+            "status IN ('discovered', 'confirmed', 'rejected')",
             name="status_check",
         ),
         CheckConstraint(
@@ -225,7 +236,7 @@ class Edge(Base):
         JSONB, default=list, server_default=sa.text("'[]'::jsonb"), nullable=False
     )
     status: Mapped[str] = mapped_column(
-        String(50), index=True, nullable=False, server_default=sa.text("'active'")
+        String(50), index=True, nullable=False, server_default=sa.text("'discovered'")
     )
     first_seen_scan_id: Mapped[str | None] = mapped_column(
         ForeignKey("scan_jobs.id"), nullable=True

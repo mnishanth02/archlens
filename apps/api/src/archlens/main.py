@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from archlens.api.routes.graph import router as graph_router
 from archlens.api.routes.health import router as health_router
 from archlens.core.config import get_settings
 from archlens.core.db import dispose_engine
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
             request_id_context.reset(token)
 
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(graph_router, prefix="/api/v1")
     return app
 
 
