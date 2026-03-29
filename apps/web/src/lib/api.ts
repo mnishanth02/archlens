@@ -4,7 +4,7 @@
  * when it will be replaced by generated code from `packages/api-client`.
  *
  * Design: thin fetch wrapper that:
- * - Attaches Bearer token from localStorage on every request
+ * - Attaches Bearer token from in-memory store on every request
  * - Throws ApiError for non-2xx responses with structured data
  * - Supports path params + query string params
  */
@@ -20,9 +20,8 @@ export class ApiError extends Error {
   }
 }
 
-function getToken(): string | null {
-  return localStorage.getItem("archlens_token");
-}
+// Token is fetched from the in-memory store (no localStorage).
+import { getToken } from "@/features/auth/tokenStore";
 
 function buildUrl(path: string, params?: Record<string, string>): string {
   const base =

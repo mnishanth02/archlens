@@ -4,7 +4,8 @@ import { configure } from "@testing-library/react";
 
 configure({ asyncUtilTimeout: 2000 });
 
-// Reset localStorage between tests to prevent state leakage
+// Reset in-memory token store between tests to prevent state leakage
+import { setToken } from "@/features/auth/tokenStore";
 beforeEach(() => {
-  localStorage.clear();
+  setToken(null);
 });

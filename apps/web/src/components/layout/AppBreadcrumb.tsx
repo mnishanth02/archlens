@@ -1,4 +1,4 @@
-import { useMatches } from "react-router-dom";
+import { Link, useMatches } from "react-router-dom";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -36,7 +36,9 @@ export function AppBreadcrumb() {
               {index === crumbs.length - 1 ? (
                 <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
               ) : (
-                <BreadcrumbLink href={crumb.href}>{crumb.label}</BreadcrumbLink>
+                <BreadcrumbLink asChild>
+                  <Link to={crumb.href}>{crumb.label}</Link>
+                </BreadcrumbLink>
               )}
             </BreadcrumbItem>
           </Fragment>
