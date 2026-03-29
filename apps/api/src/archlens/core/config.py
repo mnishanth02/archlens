@@ -3,6 +3,11 @@ Centralized runtime configuration using pydantic-settings.
 
 All settings are loaded from environment variables with the ARCHLENS_ prefix.
 Fail-fast validation ensures invalid config is caught at startup.
+
+NOTE: In pydantic-settings v2, Field(alias=...) does NOT influence env-var
+lookup — pydantic-settings resolves env vars from the Python field name
+(snake_case) plus the configured prefix.  The correct env vars are therefore:
+  ARCHLENS_DB_URL, ARCHLENS_MIGRATION_DB_URL, ARCHLENS_APP_TOKEN, etc.
 """
 from __future__ import annotations
 
@@ -21,37 +26,28 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    db_url: str = Field(..., alias="DB_URL")
-    migration_db_url: str = Field(..., alias="MIGRATION_DB_URL")
-    app_token: SecretStr = Field(..., alias="APP_TOKEN")
-    settings_encryption_key: SecretStr = Field(..., alias="SETTINGS_ENCRYPTION_KEY")
+    db_url: str
+    migration_db_url: str
+    app_token: SecretStr
+    settings_encryption_key: SecretStr
 
     log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = Field(
         default="INFO",
-        alias="LOG_LEVEL",
     )
-    workdir: Path = Field(default=Path("/app/repo_work"), alias="WORKDIR")
+    workdir: Path = Field(default=Path("/app/repo_work"))
 
-    bitbucket_base_url: str | None = Field(default=None, alias="BITBUCKET_BASE_URL")
-    bitbucket_username: str | None = Field(default=None, alias="BITBUCKET_USERNAME")
-    bitbucket_pat: SecretStr | None = Field(default=None, alias="BITBUCKET_PAT")
-    bitbucket_verify_ssl: bool = Field(default=True, alias="BITBUCKET_VERIFY_SSL")
+    bitbucket_base_url: str | None = None
+    bitbucket_username: str | None = None
+    bitbucket_pat: SecretStr | None = None
+    bitbucket_verify_ssl: bool = True
 
-    scan_schedule_cron: str | None = Field(default=None, alias="SCAN_SCHEDULE_CRON")
+    scan_schedule_cron: str | None = None
 
-    worker_heartbeat_interval_sec: int = Field(
-        default=60,
-        alias="WORKER_HEARTBEAT_INTERVAL_SEC",
-        ge=1,
-    )
-    ready_heartbeat_ttl_sec: int = Field(
-        default=90,
-        alias="READY_HEARTBEAT_TTL_SEC",
-        ge=1,
-    )
-    copilot_enabled: bool = Field(default=False, alias="COPILOT_ENABLED")
+    worker_heartbeat_interval_sec: int = Field(default=60, ge=1)
+    ready_heartbeat_ttl_sec: int = Field(default=90, ge=1)
+    copilot_enabled: bool = False
 
-    cors_allow_origins: list[str] = Field(default=["*"], alias="CORS_ALLOW_ORIGINS")
+    cors_allow_origins: list[str] = Field(default=["*"])
 
     @field_validator("app_token")
     @classmethod
@@ -61,6 +57,17 @@ class Settings(BaseSettings):
             raise ValueError("ARCHLENS_APP_TOKEN must not be empty")
         if raw_value == "replace-with-a-long-random-token":
             raise ValueError("ARCHLENS_APP_TOKEN must be replaced before startup")
+        return value
+
+    @field_validator("settings_encryption_key")
+    @classmethod
+    def validate_fernet_key(cls, value: SecretStr) -> SecretStr:
+        from cryptography.fernet import Fernet
+
+        try:
+            Fernet(value.get_secret_value())
+        except Exception as exc:
+            raise ValueError(f"Invalid Fernet key: {exc}") from exc
         return value
 
 

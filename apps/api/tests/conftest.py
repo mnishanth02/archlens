@@ -2,8 +2,33 @@
 Shared test fixtures for the ArchLens test suite.
 
 Uses async fixtures with httpx.AsyncClient + ASGITransport.
+
+NOTE: required ARCHLENS_* environment variables are set via os.environ before
+any archlens modules are imported so that module-level code (e.g. create_app()
+in main.py) does not fail at collection time when a .env file is absent.
 """
+# ruff: noqa: E402  -- intentional: os.environ must be populated before archlens imports
 from __future__ import annotations
+
+import os
+
+# --------------------------------------------------------------------------- #
+# Provide dummy settings so archlens modules can be imported without a real   #
+# .env file.  Tests that need a live database should override these values.   #
+# --------------------------------------------------------------------------- #
+os.environ.setdefault(
+    "ARCHLENS_DB_URL",
+    "postgresql+asyncpg://postgres:postgres@localhost:5432/archlens_test",
+)
+os.environ.setdefault(
+    "ARCHLENS_MIGRATION_DB_URL",
+    "postgresql+psycopg2://postgres:postgres@localhost:5432/archlens_test",
+)
+os.environ.setdefault("ARCHLENS_APP_TOKEN", "test-token-for-pytest-only-not-for-production")
+os.environ.setdefault(
+    "ARCHLENS_SETTINGS_ENCRYPTION_KEY",
+    "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+)
 
 from collections.abc import AsyncIterator
 

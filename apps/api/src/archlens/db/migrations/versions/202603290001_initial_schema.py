@@ -16,8 +16,8 @@ All errata applied:
 """
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "202603290001"
@@ -92,6 +92,10 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint(
+            "source IN ('manifest', 'import', 'annotation', 'manual')",
+            name="ck_node_aliases_source_check",
+        ),
     )
     op.create_index("ix_node_aliases_node_id", "node_aliases", ["node_id"])
     op.create_index("ix_node_aliases_normalized_alias", "node_aliases", ["normalized_alias"])
@@ -106,8 +110,18 @@ def upgrade() -> None:
         "scan_jobs",
         sa.Column("id", sa.Text(), primary_key=True),
         sa.Column("name", sa.String(length=255), nullable=False),
-        sa.Column("status", sa.String(length=50), nullable=False),
-        sa.Column("trigger_type", sa.String(length=50), nullable=False),
+        sa.Column(
+            "status",
+            sa.String(length=50),
+            nullable=False,
+            server_default=sa.text("'pending'"),
+        ),
+        sa.Column(
+            "trigger_type",
+            sa.String(length=50),
+            nullable=False,
+            server_default=sa.text("'manual'"),
+        ),
         sa.Column("parameters", JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("total_repos", sa.Integer(), nullable=False, server_default=sa.text("0")),
         sa.Column("scanned", sa.Integer(), nullable=False, server_default=sa.text("0")),
@@ -124,6 +138,14 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.func.now(),
             nullable=False,
+        ),
+        sa.CheckConstraint(
+            "status IN ('pending', 'running', 'completed', 'failed', 'cancelled')",
+            name="ck_scan_jobs_status_check",
+        ),
+        sa.CheckConstraint(
+            "trigger_type IN ('manual', 'scheduled', 'webhook')",
+            name="ck_scan_jobs_trigger_type_check",
         ),
     )
     op.create_index("ix_scan_jobs_status", "scan_jobs", ["status"])
@@ -146,12 +168,17 @@ def upgrade() -> None:
             sa.ForeignKey("scan_jobs.id", ondelete="CASCADE"),
             nullable=False,
         ),
-        sa.Column("repo_id", sa.String(length=255), nullable=True),
-        sa.Column("project_key", sa.String(length=255), nullable=True),
-        sa.Column("repo_slug", sa.String(length=255), nullable=True),
-        sa.Column("repo_name", sa.String(length=255), nullable=True),
+        sa.Column("repo_id", sa.String(length=255), nullable=False),
+        sa.Column("project_key", sa.String(length=255), nullable=False),
+        sa.Column("repo_slug", sa.String(length=255), nullable=False),
+        sa.Column("repo_name", sa.String(length=255), nullable=False),
         sa.Column("branch", sa.String(length=255), nullable=True),
-        sa.Column("status", sa.String(length=50), nullable=False),
+        sa.Column(
+            "status",
+            sa.String(length=50),
+            nullable=False,
+            server_default=sa.text("'pending'"),
+        ),
         sa.Column("error_msg", sa.Text(), nullable=True),
         sa.Column("warnings", JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
         sa.Column("retries", sa.Integer(), nullable=False, server_default=sa.text("0")),
@@ -169,12 +196,21 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint(
+            "status IN ('pending', 'cloning', 'scanning', 'done', 'error')",
+            name="ck_scan_repo_status_status_check",
+        ),
     )
     op.create_index("ix_scan_repo_status_scan_job_id", "scan_repo_status", ["scan_job_id"])
     op.create_index("ix_scan_repo_status_repo_id", "scan_repo_status", ["repo_id"])
     op.create_index("ix_scan_repo_status_project_key", "scan_repo_status", ["project_key"])
     op.create_index("ix_scan_repo_status_repo_slug", "scan_repo_status", ["repo_slug"])
     op.create_index("ix_scan_repo_status_status", "scan_repo_status", ["status"])
+    op.create_unique_constraint(
+        "uq_scan_repo_status_job_repo",
+        "scan_repo_status",
+        ["scan_job_id", "project_key", "repo_slug"],
+    )
 
     op.execute(
         """
@@ -203,7 +239,12 @@ def upgrade() -> None:
         sa.Column("type", sa.String(length=100), nullable=False),
         sa.Column("confidence", sa.String(length=10), nullable=False),
         sa.Column("evidence", JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
-        sa.Column("status", sa.String(length=50), nullable=False),
+        sa.Column(
+            "status",
+            sa.String(length=50),
+            nullable=False,
+            server_default=sa.text("'active'"),
+        ),
         sa.Column("first_seen_scan_id", sa.Text(), sa.ForeignKey("scan_jobs.id"), nullable=True),
         sa.Column("last_seen_scan_id", sa.Text(), sa.ForeignKey("scan_jobs.id"), nullable=True),
         sa.Column("curation_note", sa.Text(), nullable=True),
@@ -226,12 +267,24 @@ def upgrade() -> None:
             "confidence IN ('high', 'medium', 'low')",
             name="ck_edges_confidence_check",
         ),
+        sa.CheckConstraint(
+            "type IN ('calls', 'publishes', 'subscribes', 'connects', 'depends_on')",
+            name="ck_edges_type_check",
+        ),
+        sa.CheckConstraint(
+            "status IN ('active', 'removed', 'suspected')",
+            name="ck_edges_status_check",
+        ),
     )
     op.create_index("ix_edges_source_id", "edges", ["source_id"])
     op.create_index("ix_edges_target_id", "edges", ["target_id"])
     op.create_index("ix_edges_type", "edges", ["type"])
     op.create_index("ix_edges_status", "edges", ["status"])
-    op.create_index("ix_edges_source_target_type", "edges", ["source_id", "target_id", "type"])
+    op.create_unique_constraint(
+        "uq_edges_source_target_type",
+        "edges",
+        ["source_id", "target_id", "type"],
+    )
 
     op.execute(
         """
@@ -279,12 +332,13 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_nodes_updated_at ON nodes;")
 
     # Drop indexes
-    op.drop_index("ix_edges_source_target_type", table_name="edges")
+    op.drop_constraint("uq_edges_source_target_type", "edges", type_="unique")
     op.drop_index("ix_edges_status", table_name="edges")
     op.drop_index("ix_edges_type", table_name="edges")
     op.drop_index("ix_edges_target_id", table_name="edges")
     op.drop_index("ix_edges_source_id", table_name="edges")
 
+    op.drop_constraint("uq_scan_repo_status_job_repo", "scan_repo_status", type_="unique")
     op.drop_index("ix_scan_repo_status_status", table_name="scan_repo_status")
     op.drop_index("ix_scan_repo_status_repo_slug", table_name="scan_repo_status")
     op.drop_index("ix_scan_repo_status_project_key", table_name="scan_repo_status")

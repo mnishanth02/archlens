@@ -18,10 +18,10 @@ from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
-    Index,
     Integer,
     MetaData,
     String,
@@ -73,13 +73,17 @@ class Node(Base):
 class NodeAlias(Base):
     __tablename__ = "node_aliases"
     __table_args__ = (
+        CheckConstraint(
+            "source IN ('manifest', 'import', 'annotation', 'manual')",
+            name="source_check",
+        ),
         UniqueConstraint(
             "node_id", "normalized_alias", name="uq_node_aliases_node_id_normalized_alias"
         ),
     )
 
     # E1 exception: NodeAlias.id uses BIGSERIAL (auto-increment integer) per canonical DDL
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     node_id: Mapped[str] = mapped_column(
         ForeignKey("nodes.id", ondelete="CASCADE"), index=True
     )
@@ -97,11 +101,25 @@ class NodeAlias(Base):
 
 class ScanJob(Base):
     __tablename__ = "scan_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'completed', 'failed', 'cancelled')",
+            name="status_check",
+        ),
+        CheckConstraint(
+            "trigger_type IN ('manual', 'scheduled', 'webhook')",
+            name="trigger_type_check",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
-    trigger_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(50), index=True, nullable=False, server_default=sa.text("'pending'")
+    )
+    trigger_type: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default=sa.text("'manual'")
+    )
     parameters: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=sa.text("'{}'::jsonb"), nullable=False
     )
@@ -124,22 +142,38 @@ class ScanJob(Base):
 
 class ScanRepoStatus(Base):
     __tablename__ = "scan_repo_status"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'cloning', 'scanning', 'done', 'error')",
+            name="status_check",
+        ),
+        UniqueConstraint(
+            "scan_job_id",
+            "project_key",
+            "repo_slug",
+            name="uq_scan_repo_status_job_repo",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     scan_job_id: Mapped[str] = mapped_column(
         ForeignKey("scan_jobs.id", ondelete="CASCADE"), index=True
     )
-    repo_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
-    project_key: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
-    repo_slug: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
-    repo_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    repo_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    project_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    repo_slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    repo_name: Mapped[str] = mapped_column(String(255), nullable=False)
     branch: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    status: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(
+        String(50), nullable=False, index=True, server_default=sa.text("'pending'")
+    )
     error_msg: Mapped[str | None] = mapped_column(Text, nullable=True)
     warnings: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default=sa.text("'[]'::jsonb"), nullable=False
     )
-    retries: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    retries: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default=sa.text("0")
+    )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -159,10 +193,23 @@ class Edge(Base):
     __tablename__ = "edges"
     __table_args__ = (
         CheckConstraint(
+            "type IN ('calls', 'publishes', 'subscribes', 'connects', 'depends_on')",
+            name="type_check",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'removed', 'suspected')",
+            name="status_check",
+        ),
+        CheckConstraint(
             "confidence IN ('high', 'medium', 'low')",
             name="confidence_check",
         ),
-        Index("ix_edges_source_target_type", "source_id", "target_id", "type"),
+        UniqueConstraint(
+            "source_id",
+            "target_id",
+            "type",
+            name="uq_edges_source_target_type",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -177,7 +224,9 @@ class Edge(Base):
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sa.text("'[]'::jsonb"), nullable=False
     )
-    status: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(50), index=True, nullable=False, server_default=sa.text("'active'")
+    )
     first_seen_scan_id: Mapped[str | None] = mapped_column(
         ForeignKey("scan_jobs.id"), nullable=True
     )
