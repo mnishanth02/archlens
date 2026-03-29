@@ -63,6 +63,11 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(graph_router, prefix="/api/v1")
+
+    from archlens.api.routes.scans import router as scans_router
+
+    app.include_router(scans_router, prefix="/api/v1/scans", tags=["scans"])
+
     return app
 
 

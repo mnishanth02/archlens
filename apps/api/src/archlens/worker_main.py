@@ -1,40 +1,19 @@
 """
-Worker entry point — heartbeat loop.
+Worker entry point — full scan worker with heartbeat, job claiming, and APScheduler.
 
-Writes a heartbeat timestamp to app_settings(key='worker_heartbeat') as JSONB.
 E4 applied: includes if __name__ == "__main__" guard.
-E8 applied: value stored as {"timestamp": "..."} dict.
+E8 applied: heartbeat value stored as {"timestamp": "..."} dict.
 """
 from __future__ import annotations
 
 import asyncio
 import signal
-from datetime import UTC, datetime
 
 from archlens.core.config import get_settings
-from archlens.core.db import SessionLocal, dispose_engine
+from archlens.core.db import dispose_engine
 from archlens.core.logging import configure_logging, get_logger
-from archlens.db.models import AppSetting
-
-
-async def write_heartbeat() -> None:
-    timestamp = datetime.now(UTC).isoformat()
-    value_dict = {"timestamp": timestamp}
-
-    async with SessionLocal() as session:
-        existing = await session.get(AppSetting, "worker_heartbeat")
-        if existing is None:
-            session.add(
-                AppSetting(
-                    key="worker_heartbeat",
-                    value=value_dict,
-                    is_encrypted=False,
-                )
-            )
-        else:
-            existing.value = value_dict
-
-        await session.commit()
+from archlens.services.sse import ScanEventBus
+from archlens.services.worker import run_worker_loop
 
 
 async def run_worker() -> None:
@@ -56,16 +35,13 @@ async def run_worker() -> None:
             # Windows compatibility fallback
             signal.signal(sig, lambda *_args: handle_shutdown())
 
+    event_bus = ScanEventBus()
     logger.info("worker_starting")
-    await write_heartbeat()
 
-    while not stop_event.is_set():
-        await asyncio.sleep(settings.worker_heartbeat_interval_sec)
-        await write_heartbeat()
-        logger.info("worker_heartbeat_written")
-
-    logger.info("worker_stopping")
-    await dispose_engine()
+    try:
+        await run_worker_loop(stop_event, event_bus)
+    finally:
+        await dispose_engine()
 
 
 def main() -> None:

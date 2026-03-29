@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: catalog-service
+  datasource:
+    url: jdbc:postgresql://postgres:5432/catalog_db
+    username: catalog_user
+    password: ${DB_PASSWORD}

@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: payment-service
+
+clients:
+  invoice:
+    base-url: http://invoice-service/api

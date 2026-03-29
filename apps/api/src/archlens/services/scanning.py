@@ -238,7 +238,9 @@ def _repo_to_item(repo: ScanRepoStatus) -> ScanRepoStatusItem:
     return ScanRepoStatusItem.model_validate(repo)
 
 
-def build_paginated_scans(items: list[ScanJob], page: int, page_size: int, total: int) -> PaginatedScans:
+def build_paginated_scans(
+    items: list[ScanJob], page: int, page_size: int, total: int
+) -> PaginatedScans:
     return PaginatedScans(
         items=[_scan_to_summary(s) for s in items],
         page=page,

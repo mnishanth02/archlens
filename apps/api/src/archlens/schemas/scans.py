@@ -27,7 +27,7 @@ class ScanCreateRequest(BaseModel):
     options: ScanOptions = Field(default_factory=ScanOptions)
 
     @model_validator(mode="after")
-    def check_at_least_one_source(self) -> "ScanCreateRequest":
+    def check_at_least_one_source(self) -> ScanCreateRequest:
         if not self.project_keys and not self.repos:
             raise ValueError("at least one of project_keys or repos must be provided")
         return self

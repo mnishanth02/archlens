@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: billing-service
+  datasource:
+    url: jdbc:postgresql://postgres:5432/billing_db
+    username: billing_user
+    password: Sup3rS3cr3tP@ssw0rd!

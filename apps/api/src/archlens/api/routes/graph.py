@@ -27,12 +27,12 @@ from archlens.schemas.graph import (
     NodeQueryParams,
     SubgraphResponse,
 )
+from archlens.services import graph as graph_service
 from archlens.services.graph import (
     EdgeNotFoundError,
     GraphServiceError,
     NodeNotFoundError,
 )
-from archlens.services import graph as graph_service
 
 router = APIRouter(tags=["graph", "nodes", "edges", "export"])
 

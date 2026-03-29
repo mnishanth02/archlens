@@ -248,7 +248,11 @@ class BitbucketDCConnector(SCMConnector):
 
     @staticmethod
     def _extract_server_version(payload: dict[str, Any]) -> str | None:
-        version = payload.get("version") or payload.get("displayVersion") or payload.get("buildVersion")
+        version = (
+            payload.get("version")
+            or payload.get("displayVersion")
+            or payload.get("buildVersion")
+        )
         if version is None:
             return None
         return str(version)

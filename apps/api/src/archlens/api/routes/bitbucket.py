@@ -112,7 +112,11 @@ async def list_bitbucket_repos(
 
     try:
         connector = await get_bitbucket_connector(session)
-        repos, total = await connector.list_repos(project_key=project_key, page=page, page_size=page_size)
+        repos, total = await connector.list_repos(
+            project_key=project_key,
+            page=page,
+            page_size=page_size,
+        )
         return PaginatedRepos(
             items=[RepoOut.model_validate(repo) for repo in repos],
             page=page,
