@@ -36,7 +36,7 @@ jobs:
       ARCHLENS_DB_URL: postgresql+asyncpg://archlens:testpassword@localhost:5432/archlens_test
       ARCHLENS_MIGRATION_DB_URL: postgresql+psycopg2://archlens:testpassword@localhost:5432/archlens_test
       ARCHLENS_APP_TOKEN: ci-test-token-not-a-real-secret
-      ARCHLENS_SETTINGS_ENCRYPTION_KEY: ci-test-key-00000000000000000000
+      ARCHLENS_SETTINGS_ENCRYPTION_KEY: txIn4GHQRIhKtLXMn9cY27zaliE9Ly76qaR21MHzBNM=
       ARCHLENS_WORKDIR: /tmp/archlens_repo_work
       ARCHLENS_LOG_LEVEL: WARNING
 

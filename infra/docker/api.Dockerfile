@@ -18,7 +18,7 @@ RUN apt-get update && \
 WORKDIR /app
 
 # E10: Ensure archlens package is importable even if editable install has no mappings
-ENV PYTHONPATH=/app/apps/api/src
+ENV PYTHONPATH=/app/src
 
 # Copy dependency specification first (Docker layer caching)
 COPY apps/api/pyproject.toml ./pyproject.toml
@@ -43,6 +43,6 @@ EXPOSE 8000
 
 # Default CMD runs the API server
 # Overridden in docker-compose.yml for:
-#   - api: sh -c "alembic upgrade head && python -m archlens.main"
+#   - api: sh -c "alembic upgrade head && uvicorn archlens.main:app --host 0.0.0.0 --port 8000"
 #   - worker: python -m archlens.worker_main
 CMD ["python", "-m", "uvicorn", "archlens.main:app", "--host", "0.0.0.0", "--port", "8000"]
