@@ -8,7 +8,6 @@ E8 applied: reads heartbeat from JSONB dict value.
 from __future__ import annotations
 
 import asyncio
-import sys
 from datetime import UTC, datetime
 
 from archlens.core.config import get_settings
