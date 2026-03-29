@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ──────────────────────────────────────────────
+  # Backend: Python lint, typecheck, test
+  # ──────────────────────────────────────────────
+  backend:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: archlens_test
+          POSTGRES_USER: archlens
+          POSTGRES_PASSWORD: testpassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U archlens -d archlens_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      ARCHLENS_DB_URL: postgresql+asyncpg://archlens:testpassword@localhost:5432/archlens_test
+      ARCHLENS_MIGRATION_DB_URL: postgresql+psycopg2://archlens:testpassword@localhost:5432/archlens_test
+      ARCHLENS_APP_TOKEN: ci-test-token-not-a-real-secret
+      ARCHLENS_SETTINGS_ENCRYPTION_KEY: ci-test-key-00000000000000000000
+      ARCHLENS_WORKDIR: /tmp/archlens_repo_work
+      ARCHLENS_LOG_LEVEL: WARNING
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('apps/api/pyproject.toml') }}
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: apps/api
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        working-directory: apps/api
+        run: |
+          ruff check src/ tests/
+          ruff format --check src/ tests/
+
+      - name: Type check with mypy
+        working-directory: apps/api
+        run: mypy src/
+
+      - name: Run Alembic migrations
+        working-directory: apps/api
+        run: alembic upgrade head
+
+      - name: Run tests with pytest
+        working-directory: apps/api
+        run: python -m pytest --tb=short -q
+
+  # ──────────────────────────────────────────────
+  # Frontend: lint, typecheck, test
+  # ──────────────────────────────────────────────
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm web:lint
+
+      - name: Type check
+        run: pnpm --filter @archlens/web exec tsc --noEmit
+
+      - name: Run tests
+        run: pnpm web:test
+
+  # ──────────────────────────────────────────────
+  # Docker: verify all images build successfully
+  # ──────────────────────────────────────────────
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f infra/docker/api.Dockerfile -t archlens-api:ci .
+
+      - name: Build Web image
+        run: docker build -f infra/docker/web.Dockerfile -t archlens-web:ci .

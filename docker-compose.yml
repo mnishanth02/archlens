@@ -1,0 +1,88 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: archlens
+      POSTGRES_USER: archlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U archlens -d archlens"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      ARCHLENS_DB_URL: ${ARCHLENS_DB_URL:?ARCHLENS_DB_URL is required}
+      ARCHLENS_MIGRATION_DB_URL: ${ARCHLENS_MIGRATION_DB_URL:?ARCHLENS_MIGRATION_DB_URL is required}
+      ARCHLENS_APP_TOKEN: ${ARCHLENS_APP_TOKEN:?ARCHLENS_APP_TOKEN is required}
+      ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${ARCHLENS_SETTINGS_ENCRYPTION_KEY:?ARCHLENS_SETTINGS_ENCRYPTION_KEY is required}
+      ARCHLENS_LOG_LEVEL: ${ARCHLENS_LOG_LEVEL:-INFO}
+      ARCHLENS_BITBUCKET_BASE_URL: ${ARCHLENS_BITBUCKET_BASE_URL:-}
+      ARCHLENS_BITBUCKET_USERNAME: ${ARCHLENS_BITBUCKET_USERNAME:-}
+      ARCHLENS_BITBUCKET_PAT: ${ARCHLENS_BITBUCKET_PAT:-}
+      ARCHLENS_BITBUCKET_VERIFY_SSL: ${ARCHLENS_BITBUCKET_VERIFY_SSL:-true}
+      ARCHLENS_SCAN_SCHEDULE_CRON: ${ARCHLENS_SCAN_SCHEDULE_CRON:-}
+      ARCHLENS_WORKER_HEARTBEAT_INTERVAL_SEC: ${ARCHLENS_WORKER_HEARTBEAT_INTERVAL_SEC:-60}
+      ARCHLENS_READY_HEARTBEAT_TTL_SEC: ${ARCHLENS_READY_HEARTBEAT_TTL_SEC:-90}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && python -m archlens.main"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      ARCHLENS_DB_URL: ${ARCHLENS_DB_URL:?ARCHLENS_DB_URL is required}
+      ARCHLENS_MIGRATION_DB_URL: ${ARCHLENS_MIGRATION_DB_URL:?ARCHLENS_MIGRATION_DB_URL is required}
+      ARCHLENS_APP_TOKEN: ${ARCHLENS_APP_TOKEN:?ARCHLENS_APP_TOKEN is required}
+      ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${ARCHLENS_SETTINGS_ENCRYPTION_KEY:?ARCHLENS_SETTINGS_ENCRYPTION_KEY is required}
+      ARCHLENS_WORKDIR: ${ARCHLENS_WORKDIR:-/app/repo_work}
+      ARCHLENS_LOG_LEVEL: ${ARCHLENS_LOG_LEVEL:-INFO}
+      ARCHLENS_SCAN_SCHEDULE_CRON: ${ARCHLENS_SCAN_SCHEDULE_CRON:-}
+      ARCHLENS_WORKER_HEARTBEAT_INTERVAL_SEC: ${ARCHLENS_WORKER_HEARTBEAT_INTERVAL_SEC:-60}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    command: ["python", "-m", "archlens.worker_main"]
+    volumes:
+      - repo_work:/app/repo_work
+    healthcheck:
+      test: ["CMD", "python", "-m", "archlens.worker_healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
+  repo_work:
