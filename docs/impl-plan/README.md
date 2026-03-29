@@ -39,6 +39,49 @@
 - [ ] CI pipeline passes for both backend and frontend
 - [ ] All golden test repo placeholder directories exist
 
+---
+
+# ArchLens Phase 1 — Implementation Plan
+
+> **Phase**: 1 (Backend Core)
+> **Goal**: Fully functional backend — Bitbucket scanning, dependency detection, graph persistence, REST APIs
+> **Source of Truth**: [`docs/development-plan.md`](../development-plan.md) §5–§8
+
+---
+
+## Plan Documents
+
+| Document | Model Used | Scope |
+|---|---|---|
+| [`phase-1-overview.md`](./phase-1-overview.md) | Multi-model synthesis | Master plan: schema migration, exit criteria, work streams, file inventory |
+| [`phase-1-bitbucket-settings.md`](./phase-1-bitbucket-settings.md) | GPT-5.4 | Stream A: SCM connector, settings CRUD, Bitbucket project/repo catalog |
+| [`phase-1-scan-orchestration.md`](./phase-1-scan-orchestration.md) | Sonnet 4.6 | Stream B: Scan CRUD, worker loop, APScheduler, SSE progress streaming |
+| [`phase-1-stream-c-graph-service.md`](./phase-1-stream-c-graph-service.md) | Opus 4.6 | Stream C: Graph upsert, subgraph query, curation, CSV/JSON export |
+| [`phase-1-stream-d-analysis-pipeline.md`](./phase-1-stream-d-analysis-pipeline.md) | Sonnet 4.6 | Stream D: Analysis pipeline, secret scrubbing, golden test fixtures |
+| [`phase-1-errata.md`](./phase-1-errata.md) | Multi-model review | Cross-review findings from GPT-5.4 + Sonnet 4.6 + Opus 4.6 |
+
+## How to Use This Plan
+
+1. **Read the overview** (`phase-1-overview.md`) to understand the schema migration, work streams, and dependencies
+2. **Run schema migration first** — all streams depend on the canonical schema alignment
+3. **Dispatch parallel AI agents** following the 4 work streams:
+   - **Stream A**: Bitbucket connector + settings CRUD (`phase-1-bitbucket-settings.md`)
+   - **Stream B**: Scan orchestration + worker + SSE (`phase-1-scan-orchestration.md`)
+   - **Stream C**: Graph persistence + query + export (`phase-1-stream-c-graph-service.md`)
+   - **Stream D**: Analysis pipeline + golden tests (`phase-1-stream-d-analysis-pipeline.md`)
+4. **Validate exit criteria** from the overview document before declaring Phase 1 complete
+
+## Exit Criteria (from Development Plan §5)
+
+- [ ] A real scan can be created from the API
+- [ ] Worker clones repos, analyzes them, and persists nodes/edges
+- [ ] Failed repos can be retried within the same scan ID
+- [ ] Secret-bearing files are skipped and warnings appear in `scan_repo_status`
+- [ ] Scan progress streams over SSE
+- [ ] Golden backend integration tests pass
+
+---
+
 ## Multi-Model Validation
 
 Each section was drafted by a different AI model and will be cross-reviewed:
