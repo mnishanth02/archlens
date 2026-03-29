@@ -60,20 +60,28 @@ async def create_scan(
             raise ConnectorNotConfiguredError(
                 "Bitbucket connector is not configured; cannot expand project_keys"
             )
-        connector = get_bitbucket_connector()
+        connector = await get_bitbucket_connector(db)
         for project_key in payload.project_keys:
             try:
-                repos = await connector.list_repos(project_key)
+                page = 1
+                while True:
+                    repo_list, total = await connector.list_repos(
+                        project_key, page=page, page_size=100
+                    )
+                    for repo in repo_list:
+                        key = (project_key, repo.slug)
+                        if key not in repo_map:
+                            repo_map[key] = {
+                                "project_key": project_key,
+                                "slug": repo.slug,
+                                "name": getattr(repo, "name", repo.slug),
+                            }
+                    if page * 100 >= total:
+                        break
+                    page += 1
             except Exception as exc:
                 logger.exception("bitbucket_list_repos_failed", project_key=project_key)
                 raise exc
-            for repo in repos:
-                key = (project_key, repo.slug)
-                repo_map[key] = {
-                    "project_key": project_key,
-                    "slug": repo.slug,
-                    "name": getattr(repo, "name", repo.slug),
-                }
 
     for ref in payload.repos:
         key = (ref.project_key, ref.slug)
@@ -203,7 +211,7 @@ async def retry_scan(scan_id: str, db: AsyncSession) -> ScanJob:
 
     scan.status = "queued"
     scan.trigger_type = "retry"
-    scan.failed = 0
+    scan.failed = sum(1 for r in failed_repos if r.retries >= 3)
     scan.updated_at = now
 
     await db.commit()

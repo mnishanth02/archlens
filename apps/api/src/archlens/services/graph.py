@@ -587,13 +587,17 @@ async def curate_edge(
 # ---------------------------------------------------------------------------
 
 
-def _node_csv_row(node: Node) -> dict[str, str]:
+def _node_csv_row(node: Node | NodeOut) -> dict[str, str]:
+    metadata = getattr(node, "metadata_json", None)
+    if metadata is None:
+        metadata = getattr(node, "metadata", {})
+
     return {
         "id": node.id,
         "type": node.type,
         "name": node.name,
         "repo_id": node.repo_id or "",
-        "metadata_summary": json.dumps(node.metadata_json, default=str),
+        "metadata_summary": json.dumps(metadata, default=str),
         "created_at": node.created_at.isoformat(),
         "updated_at": node.updated_at.isoformat(),
     }
@@ -605,7 +609,7 @@ _NODE_CSV_COLUMNS = [
 ]
 
 
-def _edge_csv_row(edge: Edge) -> dict[str, str]:
+def _edge_csv_row(edge: Edge | EdgeOut) -> dict[str, str]:
     evidence = edge.evidence or []
     return {
         "id": edge.id,
@@ -741,10 +745,44 @@ async def export_edges_json(
 
 
 async def export_graph(
-    session: AsyncSession, params: GraphQueryParams
+    session: AsyncSession,
+    params: GraphQueryParams,
+    format: str = "json",
 ) -> AsyncIterator[str]:
-    """Export a subgraph as JSON."""
+    """Export a subgraph as JSON or sectioned CSV."""
     sub = await query_subgraph(session, params)
+    if format == "csv":
+        yield "# Nodes\n"
+
+        node_buf = io.StringIO()
+        node_writer = csv.DictWriter(node_buf, fieldnames=_NODE_CSV_COLUMNS)
+        node_writer.writeheader()
+        yield node_buf.getvalue()
+        node_buf.seek(0)
+        node_buf.truncate()
+
+        for node in sub.nodes:
+            node_writer.writerow(_node_csv_row(node))
+            yield node_buf.getvalue()
+            node_buf.seek(0)
+            node_buf.truncate()
+
+        yield "\n# Edges\n"
+
+        edge_buf = io.StringIO()
+        edge_writer = csv.DictWriter(edge_buf, fieldnames=_EDGE_CSV_COLUMNS)
+        edge_writer.writeheader()
+        yield edge_buf.getvalue()
+        edge_buf.seek(0)
+        edge_buf.truncate()
+
+        for edge in sub.edges:
+            edge_writer.writerow(_edge_csv_row(edge))
+            yield edge_buf.getvalue()
+            edge_buf.seek(0)
+            edge_buf.truncate()
+        return
+
     yield "{\n"
     yield '"nodes": [\n'
     for i, node in enumerate(sub.nodes):

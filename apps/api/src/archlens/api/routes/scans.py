@@ -36,7 +36,7 @@ from archlens.services.sse import (
     scan_event_bus,
 )
 
-router = APIRouter(tags=["scans"])
+router = APIRouter(prefix="/scans", tags=["scans"])
 logger = get_logger(__name__)
 
 VALID_SCAN_STATUSES = {"queued", "running", "succeeded", "partial", "failed"}

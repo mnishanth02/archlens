@@ -1453,9 +1453,9 @@ async def _safe_execute(
         async with session.begin_nested():
             await session.execute(stmt)
         return True
-    except SQLAlchemyError:
-        # Savepoint was rolled back automatically
-        raise
+    except SQLAlchemyError as exc:
+        logger.warning("safe_execute_failed", error=str(exc))
+        return False
 
 
 async def _persist_graph_results(
@@ -1470,24 +1470,23 @@ async def _persist_graph_results(
 
     # 1. Upsert Repository node
     repo_node_id = repo_info.repo_node_id
-    try:
-        stmt = pg_insert(Node).values(
-            id=repo_node_id,
-            type="Repository",
-            name=repo_info.repo_name,
-            repo_id=None,
-            metadata={},
-        )
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["id"],
-            set_={"name": stmt.excluded.name},
-        )
-        await _safe_execute(session, stmt)
+    stmt = pg_insert(Node).values(
+        id=repo_node_id,
+        type="Repository",
+        name=repo_info.repo_name,
+        repo_id=None,
+        metadata={},
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["id"],
+        set_={"name": stmt.excluded.name},
+    )
+    if await _safe_execute(session, stmt):
         if repo_node_id not in result.all_node_ids:
             result.all_node_ids.append(repo_node_id)
-    except SQLAlchemyError as exc:
-        logger.error("upsert_repo_node_failed", error=str(exc))
-        result.warnings.append(f"Failed to upsert repo node: {exc}")
+    else:
+        logger.error("upsert_repo_node_failed")
+        result.warnings.append("Failed to upsert repo node")
 
     # 2. For each module, upsert Service node + CONTAINS edge
     for module in modules:
@@ -1499,36 +1498,33 @@ async def _persist_graph_results(
         )
         svc_id = f"svc:{canonical_name}"
 
-        try:
-            svc_stmt = pg_insert(Node).values(
-                id=svc_id,
-                type="Service",
-                name=canonical_name,
-                repo_id=repo_node_id,
-                metadata={},
-            )
-            svc_stmt = svc_stmt.on_conflict_do_update(
-                index_elements=["id"],
-                set_={
-                    "name": svc_stmt.excluded.name,
-                    "repo_id": svc_stmt.excluded.repo_id,
-                },
-            )
-            await _safe_execute(session, svc_stmt)
-            if svc_id not in result.service_node_ids:
-                result.service_node_ids.append(svc_id)
-            if svc_id not in result.all_node_ids:
-                result.all_node_ids.append(svc_id)
-        except SQLAlchemyError as exc:
+        svc_stmt = pg_insert(Node).values(
+            id=svc_id,
+            type="Service",
+            name=canonical_name,
+            repo_id=repo_node_id,
+            metadata={},
+        )
+        svc_stmt = svc_stmt.on_conflict_do_update(
+            index_elements=["id"],
+            set_={
+                "name": svc_stmt.excluded.name,
+                "repo_id": svc_stmt.excluded.repo_id,
+            },
+        )
+        if not await _safe_execute(session, svc_stmt):
             logger.error(
                 "upsert_service_node_failed",
                 service=canonical_name,
-                error=str(exc),
             )
             result.warnings.append(
-                f"Failed to upsert service node {canonical_name}: {exc}"
+                f"Failed to upsert service node {canonical_name}"
             )
             continue
+        if svc_id not in result.service_node_ids:
+            result.service_node_ids.append(svc_id)
+        if svc_id not in result.all_node_ids:
+            result.all_node_ids.append(svc_id)
 
         # Upsert aliases
         alias_source = "config" if module.spring_app_name else "module"
@@ -1536,26 +1532,23 @@ async def _persist_graph_results(
             canonical_name
         ):
             normalized_alias = _normalize_name(alias_val)
-            try:
-                alias_stmt = pg_insert(NodeAlias).values(
-                    node_id=svc_id,
-                    alias=alias_val,
-                    normalized_alias=normalized_alias,
-                    source=(
-                        alias_source
-                        if alias_source_type == "canonical"
-                        else alias_source_type
-                    ),
-                )
-                alias_stmt = alias_stmt.on_conflict_do_nothing(
-                    constraint="uq_node_aliases_node_id_normalized_alias"
-                )
-                await _safe_execute(session, alias_stmt)
-            except SQLAlchemyError as exc:
+            alias_stmt = pg_insert(NodeAlias).values(
+                node_id=svc_id,
+                alias=alias_val,
+                normalized_alias=normalized_alias,
+                source=(
+                    alias_source
+                    if alias_source_type == "canonical"
+                    else alias_source_type
+                ),
+            )
+            alias_stmt = alias_stmt.on_conflict_do_nothing(
+                constraint="uq_node_aliases_node_id_normalized_alias"
+            )
+            if not await _safe_execute(session, alias_stmt):
                 logger.warning(
                     "upsert_alias_failed",
                     alias=alias_val,
-                    error=str(exc),
                 )
 
         # Upsert CONTAINS edge
@@ -1574,41 +1567,39 @@ async def _persist_graph_results(
                 "confidence": "high",
             }
         ]
-        try:
-            edge_stmt = pg_insert(Edge).values(
-                id=contains_edge_id,
-                source_id=repo_node_id,
-                target_id=svc_id,
-                type="CONTAINS",
-                confidence="high",
-                evidence=contains_evidence,
-                status="discovered",
-                first_seen_scan_id=scan_job_id,
-                last_seen_scan_id=scan_job_id,
-                metadata={},
-            )
-            edge_stmt = edge_stmt.on_conflict_do_update(
-                constraint="uq_edges_source_target_type",
-                set_={
-                    "last_seen_scan_id": (
-                        edge_stmt.excluded.last_seen_scan_id
-                    ),
-                    "evidence": text(
-                        "edges.evidence || excluded.evidence"
-                    ),
-                },
-            )
-            await _safe_execute(session, edge_stmt)
+        edge_stmt = pg_insert(Edge).values(
+            id=contains_edge_id,
+            source_id=repo_node_id,
+            target_id=svc_id,
+            type="CONTAINS",
+            confidence="high",
+            evidence=contains_evidence,
+            status="discovered",
+            first_seen_scan_id=scan_job_id,
+            last_seen_scan_id=scan_job_id,
+            metadata={},
+        )
+        edge_stmt = edge_stmt.on_conflict_do_update(
+            constraint="uq_edges_source_target_type",
+            set_={
+                "last_seen_scan_id": (
+                    edge_stmt.excluded.last_seen_scan_id
+                ),
+                "evidence": text(
+                    "edges.evidence || excluded.evidence"
+                ),
+            },
+        )
+        if await _safe_execute(session, edge_stmt):
             edges_upserted += 1
-        except SQLAlchemyError as exc:
+        else:
             logger.error(
                 "upsert_contains_edge_failed",
                 service=canonical_name,
-                error=str(exc),
             )
             result.warnings.append(
                 f"Failed to upsert CONTAINS edge for "
-                f"{canonical_name}: {exc}"
+                f"{canonical_name}"
             )
 
     # 3. For each dependency, upsert target node + edge
@@ -1625,71 +1616,62 @@ async def _persist_graph_results(
         )
         dep.target_canonical_id = target_id
 
-        try:
-            target_stmt = pg_insert(Node).values(
-                id=target_id,
-                type=dep.target_node_type,
-                name=dep.target_name,
-                repo_id=None,
-                metadata={},
-            )
-            target_stmt = target_stmt.on_conflict_do_update(
-                index_elements=["id"],
-                set_={"name": target_stmt.excluded.name},
-            )
-            await _safe_execute(session, target_stmt)
-            if target_id not in result.all_node_ids:
-                result.all_node_ids.append(target_id)
-        except SQLAlchemyError as exc:
+        target_stmt = pg_insert(Node).values(
+            id=target_id,
+            type=dep.target_node_type,
+            name=dep.target_name,
+            repo_id=None,
+            metadata={},
+        )
+        target_stmt = target_stmt.on_conflict_do_update(
+            index_elements=["id"],
+            set_={"name": target_stmt.excluded.name},
+        )
+        if not await _safe_execute(session, target_stmt):
             logger.error(
                 "upsert_target_node_failed",
                 target=target_id,
-                error=str(exc),
             )
             result.warnings.append(
-                f"Failed to upsert target node {target_id}: {exc}"
+                f"Failed to upsert target node {target_id}"
             )
             continue
+        if target_id not in result.all_node_ids:
+            result.all_node_ids.append(target_id)
 
-        edge_id = (
-            f"edge:{_normalize_name(dep.source_service)}"
-            f":{_normalize_name(dep.target_name)}"
-            f":{dep.edge_type}".lower()
+        edge_id = f"edge:{source_id}->{target_id}:{dep.edge_type}"
+        edge_stmt = pg_insert(Edge).values(
+            id=edge_id,
+            source_id=source_id,
+            target_id=target_id,
+            type=dep.edge_type,
+            confidence=dep.final_confidence,
+            evidence=dep.evidence,
+            status="discovered",
+            first_seen_scan_id=scan_job_id,
+            last_seen_scan_id=scan_job_id,
+            metadata={},
         )
-        try:
-            edge_stmt = pg_insert(Edge).values(
-                id=edge_id,
-                source_id=source_id,
-                target_id=target_id,
-                type=dep.edge_type,
-                confidence=dep.final_confidence,
-                evidence=dep.evidence,
-                status="discovered",
-                first_seen_scan_id=scan_job_id,
-                last_seen_scan_id=scan_job_id,
-                metadata={},
-            )
-            edge_stmt = edge_stmt.on_conflict_do_update(
-                constraint="uq_edges_source_target_type",
-                set_={
-                    "last_seen_scan_id": (
-                        edge_stmt.excluded.last_seen_scan_id
-                    ),
-                    "evidence": text(
-                        "edges.evidence || excluded.evidence"
-                    ),
-                },
-            )
-            await _safe_execute(session, edge_stmt)
+        edge_stmt = edge_stmt.on_conflict_do_update(
+            constraint="uq_edges_source_target_type",
+            set_={
+                "last_seen_scan_id": (
+                    edge_stmt.excluded.last_seen_scan_id
+                ),
+                "evidence": text(
+                    "edges.evidence || excluded.evidence"
+                ),
+            },
+        )
+        if await _safe_execute(session, edge_stmt):
             edges_upserted += 1
-        except SQLAlchemyError as exc:
+        else:
             logger.error(
                 "upsert_edge_failed",
                 edge_id=edge_id,
-                error=str(exc),
             )
             result.warnings.append(
-                f"Failed to upsert edge {edge_id}: {exc}"
+                f"Failed to upsert edge {edge_id}"
             )
 
     result.edge_count = edges_upserted

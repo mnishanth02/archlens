@@ -172,7 +172,7 @@ async def get_edge(
     return detail
 
 
-@router.patch("/edges/{edge_id}/curate", response_model=EdgeOut)
+@router.patch("/edges/{edge_id}", response_model=EdgeOut)
 async def curate_edge(
     edge_id: Annotated[str, Path(description="Edge identifier")],
     body: EdgeCurationRequest,
@@ -290,7 +290,7 @@ async def export_graph(
         node_types=node_types,
         edge_types=edge_types,
     )
-    gen = graph_service.export_graph(db, params)
+    gen = graph_service.export_graph(db, params, format=format)
     media = "text/csv" if format == "csv" else "application/json"
     filename = f"archlens-graph-{_ts()}.{format}"
     return StreamingResponse(

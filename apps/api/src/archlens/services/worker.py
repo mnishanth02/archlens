@@ -7,10 +7,9 @@ Communicates with the API process only through the shared PostgreSQL database.
 from __future__ import annotations
 
 import asyncio
-import os
+import re
 import shutil
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -53,19 +52,16 @@ SCHEDULER_SYNC_INTERVAL_SEC = 60
 # ---------------------------------------------------------------------------
 
 
-def _get_connector():  # type: ignore[return]
+async def _get_connector(session: AsyncSession):  # type: ignore[return]
     """Return a configured Bitbucket connector or raise RuntimeError."""
     if get_bitbucket_connector is None:
         raise RuntimeError("connector_not_configured")
-    settings = get_settings()
-    return get_bitbucket_connector(settings)
+    return await get_bitbucket_connector(session)
 
 
-def _git_env() -> dict[str, str]:
-    env = os.environ.copy()
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GIT_ASKPASS"] = "echo"
-    return env
+def _sanitize_credentials(text: str) -> str:
+    """Remove embedded credentials from error messages."""
+    return re.sub(r"://[^@]+@", "://***@", text)
 
 
 # ---------------------------------------------------------------------------
@@ -178,45 +174,6 @@ async def claim_next_scan(db: AsyncSession) -> ScanJob | None:
 
 
 # ---------------------------------------------------------------------------
-# git clone
-# ---------------------------------------------------------------------------
-
-
-async def git_clone(
-    repo_url: str,
-    target_dir: Path,
-    branch: str | None = None,
-    timeout_sec: int = 300,
-) -> None:
-    """Shallow clone using asyncio.create_subprocess_exec to avoid blocking the event loop."""
-    cmd = ["git", "clone", "--depth", "1"]
-    if branch:
-        cmd += ["--branch", branch]
-    cmd += [repo_url, str(target_dir)]
-
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env=_git_env(),
-    )
-
-    try:
-        _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
-    except TimeoutError:
-        proc.kill()
-        await proc.communicate()
-        shutil.rmtree(target_dir, ignore_errors=True)
-        raise RuntimeError(f"git clone timed out after {timeout_sec}s") from None
-
-    if proc.returncode != 0:
-        shutil.rmtree(target_dir, ignore_errors=True)
-        raise RuntimeError(
-            f"git clone failed (rc={proc.returncode}): {stderr.decode()[:500]}"
-        )
-
-
-# ---------------------------------------------------------------------------
 # SSE payload builders (worker-side)
 # ---------------------------------------------------------------------------
 
@@ -300,10 +257,15 @@ async def process_repo(
             scan.id, "repo.updated", _build_repo_payload(repo, "running", scan, phase="cloning")
         )
 
-        connector = _get_connector()
-        clone_url = connector.get_clone_url(repo.project_key, repo.repo_slug)
+        async with SessionLocal() as db:
+            connector = await _get_connector(db)
         workdir.mkdir(parents=True, exist_ok=True)
-        await git_clone(clone_url, workdir, branch=repo.branch)
+        await connector.clone_repo(
+            project_key=repo.project_key,
+            repo_slug=repo.repo_slug,
+            destination=workdir,
+            branch=repo.branch,
+        )
         logger.info("repo_cloned", scan_id=scan.id, repo_slug=repo.repo_slug)
 
         # ── scanning ─────────────────────────────────────────────────────────
@@ -315,7 +277,6 @@ async def process_repo(
         if analyze_repo is not None and RepoAnalysisContext is not None:
             async with SessionLocal() as db:
                 repo_info = RepoAnalysisContext(
-                    repo_id=repo.repo_id,
                     project_key=repo.project_key,
                     repo_slug=repo.repo_slug,
                     repo_name=repo.repo_name,
@@ -333,8 +294,12 @@ async def process_repo(
                         if r is not None:
                             r.warnings = list(r.warnings or []) + result.warnings
                             await db2.commit()
-                if result.errors:
-                    raise RuntimeError(f"analysis errors: {result.errors}")
+                    logger.warning(
+                        "analysis_warnings",
+                        scan_id=scan.id,
+                        repo_slug=repo.repo_slug,
+                        warnings=result.warnings,
+                    )
         else:
             logger.warning(
                 "analysis_pipeline_unavailable",
@@ -351,7 +316,7 @@ async def process_repo(
         logger.info("repo_scanned", scan_id=scan.id, repo_slug=repo.repo_slug)
 
     except Exception as exc:
-        error_str = str(exc)[:2000]
+        error_str = _sanitize_credentials(str(exc)[:2000])
         logger.exception("repo_processing_failed", scan_id=scan.id, repo_slug=repo.repo_slug)
         await _update_repo_status("failed", error_msg=error_str, completed_at=datetime.now(UTC))
         await _update_scan_counters(succeeded=False)
@@ -474,22 +439,41 @@ async def _run_scheduled_scan() -> None:
     """APScheduler job: creates a scan using the current Bitbucket allowlist."""
     logger.info("scheduled_scan_triggered")
     try:
-        connector = _get_connector()
-        async with SessionLocal() as db:
-            all_repos = await connector.list_all_repos()
+        from archlens.schemas.scans import RepoRef, ScanCreateRequest, ScanOptions
+
+        async with SessionLocal() as session:
+            connector = await _get_connector(session)
+            all_repos: list[RepoRef] = []
+            page = 1
+            while True:
+                projects, total = await connector.list_projects(page=page, page_size=100)
+                for project in projects:
+                    repo_page = 1
+                    while True:
+                        repos, repo_total = await connector.list_repos(
+                            project.key, page=repo_page, page_size=100
+                        )
+                        for r in repos:
+                            all_repos.append(RepoRef(project_key=project.key, slug=r.slug))
+                        if repo_page * 100 >= repo_total:
+                            break
+                        repo_page += 1
+                if page * 100 >= total:
+                    break
+                page += 1
+
             if not all_repos:
                 logger.warning("scheduled_scan_skipped_no_repos")
                 return
-            from archlens.schemas.scans import RepoRef, ScanCreateRequest, ScanOptions
 
             payload = ScanCreateRequest(
                 name=f"Scheduled {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M')}",
                 project_keys=[],
-                repos=[RepoRef(project_key=r.project_key, slug=r.slug) for r in all_repos],
+                repos=all_repos,
                 branch=None,
                 options=ScanOptions(),
             )
-            await scanning_svc.create_scan(payload, db, trigger_type="scheduled")
+            await scanning_svc.create_scan(payload, session, trigger_type="scheduled")
             logger.info("scheduled_scan_created")
     except Exception:
         logger.exception("scheduled_scan_create_failed")

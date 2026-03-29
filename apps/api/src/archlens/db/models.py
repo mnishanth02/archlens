@@ -71,7 +71,7 @@ class Node(Base):
         nullable=False,
     )
 
-    aliases: Mapped[list["NodeAlias"]] = relationship(back_populates="node")
+    aliases: Mapped[list[NodeAlias]] = relationship(back_populates="node")
 
 
 class NodeAlias(Base):
@@ -100,7 +100,7 @@ class NodeAlias(Base):
         nullable=False,
     )
 
-    node: Mapped["Node"] = relationship(back_populates="aliases")
+    node: Mapped[Node] = relationship(back_populates="aliases")
 
 
 class ScanJob(Base):
@@ -143,7 +143,7 @@ class ScanJob(Base):
         nullable=False,
     )
 
-    repo_statuses: Mapped[list["ScanRepoStatus"]] = relationship(back_populates="scan_job")
+    repo_statuses: Mapped[list[ScanRepoStatus]] = relationship(back_populates="scan_job")
 
 
 class ScanRepoStatus(Base):
@@ -196,7 +196,7 @@ class ScanRepoStatus(Base):
         nullable=False,
     )
 
-    scan_job: Mapped["ScanJob"] = relationship(back_populates="repo_statuses")
+    scan_job: Mapped[ScanJob] = relationship(back_populates="repo_statuses")
 
 
 class Edge(Base):

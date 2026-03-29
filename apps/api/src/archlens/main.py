@@ -12,11 +12,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from archlens.api.routes.bitbucket import router as bitbucket_router
 from archlens.api.routes.graph import router as graph_router
 from archlens.api.routes.health import router as health_router
+from archlens.api.routes.scans import router as scans_router
+from archlens.api.routes.settings import router as settings_router
 from archlens.core.config import get_settings
-from archlens.core.db import dispose_engine
+from archlens.core.db import SessionLocal, dispose_engine
 from archlens.core.logging import configure_logging, get_logger, request_id_context
+from archlens.services.bitbucket import bootstrap_bitbucket_settings
 
 
 @asynccontextmanager
@@ -27,6 +31,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     logger.info("app_starting")
     _ = settings  # forces validation
+    async with SessionLocal() as session:
+        await bootstrap_bitbucket_settings(session)
     yield
     logger.info("app_stopping")
     await dispose_engine()
@@ -62,11 +68,10 @@ def create_app() -> FastAPI:
             request_id_context.reset(token)
 
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(settings_router, prefix="/api/v1")
+    app.include_router(bitbucket_router, prefix="/api/v1")
+    app.include_router(scans_router, prefix="/api/v1")
     app.include_router(graph_router, prefix="/api/v1")
-
-    from archlens.api.routes.scans import router as scans_router
-
-    app.include_router(scans_router, prefix="/api/v1/scans", tags=["scans"])
 
     return app
 
