@@ -139,9 +139,33 @@ export function useExpandNode(
           edges: neighborData.edges,
         });
 
+        // Client-side post-filter: backend /neighbors ignores status & confidence
+        // so we must filter links that don't match active filters before merging.
+        const filteredLinks = addition.links.filter((link) => {
+          const statusOk =
+            filters.edgeStatuses.size === 0 ||
+            filters.edgeStatuses.size === ALL_EDGE_STATUSES.length ||
+            filters.edgeStatuses.has(link.status);
+          const confOk =
+            filters.confidences.size === 0 ||
+            filters.confidences.size === ALL_CONFIDENCES.length ||
+            filters.confidences.has(link.confidence);
+          return statusOk && confOk;
+        });
+        const reachableNodeIds = new Set<string>();
+        for (const l of filteredLinks) {
+          reachableNodeIds.add(l.source as string);
+          reachableNodeIds.add(l.target as string);
+        }
+        // Keep nodes that are either in existing graph or reachable via filtered edges
+        const filteredAddition: GraphData = {
+          nodes: addition.nodes.filter((n) => reachableNodeIds.has(n.id)),
+          links: filteredLinks,
+        };
+
         // FIX: Use functional updater to avoid stale closure race condition
         setGraphData((prev) => {
-          const merged = mergeGraphData(prev, addition);
+          const merged = mergeGraphData(prev, filteredAddition);
           if (merged.nodes.length > 200) {
             toast.warning(
               "Graph is getting large (200+ nodes). Consider narrowing filters.",

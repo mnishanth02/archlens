@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { Loader2, AlertCircle, PanelLeftClose, PanelLeft } from "lucide-react";
+import { Loader2, AlertCircle, PanelLeftClose, PanelLeft, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GraphCanvas } from "@/components/graph/GraphCanvas";
 import { GraphSearch } from "@/components/graph/GraphSearch";
@@ -7,6 +7,9 @@ import { GraphFilters } from "@/components/graph/GraphFilters";
 import { GraphLegend } from "@/components/graph/GraphLegend";
 import { GraphTooltip } from "@/components/graph/GraphTooltip";
 import { GraphToolbar } from "@/components/graph/GraphToolbar";
+import { NodeDetailPanel } from "@/components/panels/NodeDetailPanel";
+import { EdgeDetailPanel } from "@/components/panels/EdgeDetailPanel";
+import { ExportModal } from "@/components/common/ExportModal";
 import {
   useNodeSearch,
   useGraphFilters,
@@ -17,6 +20,7 @@ import {
 
 export function GraphPage() {
   const [showFilters, setShowFilters] = useState(true);
+  const [showExport, setShowExport] = useState(false);
   const canvasAreaRef = useRef<HTMLDivElement>(null);
 
   // Search
@@ -52,7 +56,7 @@ export function GraphPage() {
   }, [queryParamsKey]);
 
   // Selection + hover
-  const { selection, selectNode, selectEdge } =
+  const { selection, selectNode, selectEdge, clearSelection } =
     useGraphSelection();
 
   const [hoverNode, setHoverNode] = useState<{
@@ -211,10 +215,35 @@ export function GraphPage() {
       {/* ── Bottom bar: legend + toolbar ─────────────────────── */}
       <div className="flex items-center justify-between">
         <GraphLegend />
-        <div className="shrink-0 px-2">
+        <div className="flex shrink-0 items-center gap-1 px-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            onClick={() => setShowExport(true)}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export
+          </Button>
           <GraphToolbar canvasContainerRef={canvasAreaRef} />
         </div>
       </div>
+
+      {/* ── Detail panels ─────────────────────────────────────── */}
+      <NodeDetailPanel
+        nodeId={selection?.kind === "node" ? selection.nodeId : null}
+        onClose={clearSelection}
+        onNavigate={selectNode}
+      />
+      <EdgeDetailPanel
+        edgeId={selection?.kind === "edge" ? selection.edgeId : null}
+        onClose={clearSelection}
+      />
+      <ExportModal
+        open={showExport}
+        onOpenChange={setShowExport}
+        currentFilters={queryParams}
+      />
     </div>
   );
 }

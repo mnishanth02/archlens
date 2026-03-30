@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { toast } from "sonner";
 import { edgeKeys } from "./queries";
-import type { EdgeDetail, EdgeCurationRequest } from "@/types";
+import type { EdgeDetail, EdgeOut, EdgeCurationRequest } from "@/types";
 
 export function useCurateEdge() {
   const queryClient = useQueryClient();
@@ -13,7 +13,7 @@ export function useCurateEdge() {
     }: {
       edgeId: string;
       body: EdgeCurationRequest;
-    }) => api.patch<EdgeDetail>(`/api/v1/edges/${edgeId}`, body),
+    }) => api.patch<EdgeOut>(`/api/v1/edges/${edgeId}`, body),
     onMutate: async ({ edgeId, body }) => {
       await queryClient.cancelQueries({ queryKey: edgeKeys.detail(edgeId) });
       const snapshot = queryClient.getQueryData<EdgeDetail>(

@@ -34,26 +34,41 @@ const FORMAT_OPTIONS: { value: ExportFormat; label: string }[] = [
 ];
 
 /**
- * Derives export params from the active filter state, keeping only
- * backend-supported fields (ERRATA E7).
+ * Derives export params from the active filter state, mapped to the
+ * correct backend param names per scope (ERRATA E7 — scope-aware).
+ *
+ * Backend contracts:
+ *  - /export/nodes  → type, repo_id
+ *  - /export/edges  → type, status, confidence
+ *  - /export/graph  → root_node_id, depth, node_types, edge_types
  */
 function deriveExportParams(
+  scope: ExportScope,
   filters: Record<string, string>,
 ): Record<string, string> {
-  const SUPPORTED = [
-    "root_node_id",
-    "depth",
-    "node_types",
-    "edge_types",
-    "status",
-    "confidence",
-    "repo_id",
-    "scan_id",
-    "q",
-  ];
-  return Object.fromEntries(
-    Object.entries(filters).filter(([k]) => SUPPORTED.includes(k)),
-  );
+  const result: Record<string, string> = {};
+
+  switch (scope) {
+    case "nodes":
+      // Backend expects `type` (singular), not `node_types`
+      if (filters.node_types) result.type = filters.node_types;
+      if (filters.repo_id) result.repo_id = filters.repo_id;
+      break;
+    case "edges":
+      // Backend expects `type` (singular), not `edge_types`
+      if (filters.edge_types) result.type = filters.edge_types;
+      if (filters.status) result.status = filters.status;
+      if (filters.confidence) result.confidence = filters.confidence;
+      break;
+    case "graph":
+      if (filters.root_node_id) result.root_node_id = filters.root_node_id;
+      if (filters.depth) result.depth = filters.depth;
+      if (filters.node_types) result.node_types = filters.node_types;
+      if (filters.edge_types) result.edge_types = filters.edge_types;
+      break;
+  }
+
+  return result;
 }
 
 export function ExportModal({
@@ -65,8 +80,8 @@ export function ExportModal({
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [isExporting, setIsExporting] = useState(false);
 
-  const exportParams = deriveExportParams(currentFilters);
-  const hasFilters = Object.keys(exportParams).length > 0;
+  const exportParams = deriveExportParams(scope, currentFilters);
+  const hasFilters = Object.keys(currentFilters).length > 0;
 
   async function handleExport() {
     setIsExporting(true);
