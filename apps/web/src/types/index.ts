@@ -78,8 +78,8 @@ export interface BitbucketTestRequest {
 
 export interface BitbucketTestResponse {
   success: boolean;
-  server_version?: string;
-  error?: string;
+  server_version?: string | null;
+  error?: string | null;
 }
 
 // ─── Bitbucket Catalog ───────────────────────────────────────────────────────
@@ -131,8 +131,8 @@ export type TriggerType = "manual" | "scheduled" | "retry";
 export interface ScanSummary {
   id: string;
   name: string | null;
-  status: ScanStatus;
-  trigger_type: TriggerType;
+  status: string;
+  trigger_type: string;
   total_repos: number;
   scanned: number;
   failed: number;
@@ -176,7 +176,7 @@ export interface ScanRepoStatusItem {
   repo_slug: string;
   repo_name: string;
   branch: string | null;
-  status: RepoScanStatus;
+  status: string;
   warnings: string[];
   retries: number;
   started_at: string | null;
@@ -207,8 +207,8 @@ export interface NodeOut {
   id: string;
   type: string;
   name: string;
-  repo_id: string | null;
-  metadata: Record<string, unknown>;
+  repo_id?: string | null;
+  metadata_json?: { [key: string]: unknown };
   created_at: string;
   updated_at: string;
 }
@@ -222,7 +222,7 @@ export interface NodeAliasOut {
 }
 
 export interface NodeDetail extends NodeOut {
-  aliases: NodeAliasOut[];
+  aliases?: NodeAliasOut[];
 }
 
 export interface EdgeOut {
@@ -231,21 +231,23 @@ export interface EdgeOut {
   target_id: string;
   type: string;
   confidence: string;
-  evidence: Array<Record<string, unknown>>;
+  evidence?: Array<{ [key: string]: unknown }> | null;
+  evidence_count?: number;
+  evidence_preview?: Array<{ [key: string]: unknown }>;
   status: string;
-  first_seen_scan_id: string | null;
-  last_seen_scan_id: string | null;
-  curation_note: string | null;
-  curated_by: string | null;
-  curated_at: string | null;
-  metadata: Record<string, unknown>;
+  first_seen_scan_id?: string | null;
+  last_seen_scan_id?: string | null;
+  curation_note?: string | null;
+  curated_by?: string | null;
+  curated_at?: string | null;
+  metadata_json?: { [key: string]: unknown };
   created_at: string;
   updated_at: string;
 }
 
 export interface EdgeDetail extends EdgeOut {
-  source_name: string | null;
-  target_name: string | null;
+  source_name?: string | null;
+  target_name?: string | null;
 }
 
 export interface EdgeCurationRequest {
@@ -256,6 +258,8 @@ export interface EdgeCurationRequest {
 export interface SubgraphResponse {
   nodes: NodeOut[];
   edges: EdgeOut[];
+  truncated?: boolean;
+  total_nodes_matched?: number;
 }
 
 export interface NeighborResponse {

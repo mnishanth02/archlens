@@ -1,24 +1,17 @@
 /**
- * Handwritten API client for ArchLens frontend.
- * This is the source of truth for all API access until Phase 3,
- * when it will be replaced by generated code from `packages/api-client`.
+ * @deprecated Use `@/lib/api-client` with the generated openapi-fetch client instead.
+ * This module is retained only for SSE, export downloads, and auth token exchange
+ * that are not covered by the OpenAPI schema.
  *
+ * Handwritten API client for ArchLens frontend.
  * Design: thin fetch wrapper that:
  * - Attaches Bearer token from in-memory store on every request
  * - Throws ApiError for non-2xx responses with structured data
  * - Supports path params + query string params
  */
 
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly detail: string,
-    public readonly body: unknown,
-  ) {
-    super(`API error ${status}: ${detail}`);
-    this.name = "ApiError";
-  }
-}
+export { ApiError } from "@/lib/api-error";
+import { ApiError } from "@/lib/api-error";
 
 // Token is fetched from the in-memory store (no localStorage).
 import { getToken } from "@/features/auth/tokenStore";

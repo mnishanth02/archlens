@@ -135,3 +135,64 @@ Each section was drafted by a different AI model and cross-reviewed by all three
 - **Stream C** (Claude Opus 4.6): Graph rendering, force-graph integration, filter encoding
 - **Stream D** (Claude Sonnet 4.5): Panel UX, curation optimistic updates, export
 - **Review**: Cross-model validation by GPT-5.4 + Sonnet 4.6 + Opus 4.6 caught 21 issues (7 critical, 6 important, 8 minor)
+
+---
+
+# ArchLens Phase 3 — Implementation Plan
+
+> **Phase**: 3 (Integration and Contracts)
+> **Goal**: Type-safe API client via OpenAPI codegen, CI drift detection, contract tests, performance tuning
+> **Source of Truth**: [`docs/development-plan.md`](../development-plan.md) §5, §8–§9
+
+---
+
+## Plan Documents
+
+| Document | Model Used | Scope |
+|---|---|---|
+| [`phase-3-overview.md`](./phase-3-overview.md) | Multi-model synthesis | Master plan: deliverables, entry/exit criteria, tech stack, work streams, architecture decisions, file inventory |
+| [`phase-3-stream-a-openapi-codegen.md`](./phase-3-stream-a-openapi-codegen.md) | GPT-5.4 | Stream A: FastAPI OpenAPI cleanup, operation IDs, tag splitting, export script, `@archlens/api-client` package |
+| [`phase-3-stream-b-frontend-migration.md`](./phase-3-stream-b-frontend-migration.md) | Sonnet 4.6 | Stream B: Feature-by-feature migration from hand-written `api.ts` to generated `openapi-fetch` client |
+| [`phase-3-stream-c-ci-contracts.md`](./phase-3-stream-c-ci-contracts.md) | Opus 4.6 | Stream C: CI pipeline changes, OpenAPI drift detection, schema contract tests, response envelope validation |
+| [`phase-3-stream-d-performance-validation.md`](./phase-3-stream-d-performance-validation.md) | Sonnet 4.6 | Stream D: Graph query optimization, evidence truncation, export validation, rescan semantics |
+| [`phase-3-errata.md`](./phase-3-errata.md) | Multi-model review | 35 cross-stream issues found by GPT-5.4 + Sonnet 4.6 + Opus 4.6 — **must be applied during implementation** |
+
+## How to Use This Plan
+
+1. **Read the overview** (`phase-3-overview.md`) to understand architecture decisions, tech stack, and dependencies
+2. **Read the errata first** — all stream implementations must incorporate the 35 fixes in `phase-3-errata.md`
+3. **Apply errata E3, E4, E5 before starting** — these resolve export script conflicts, codegen pipeline ownership, and error envelope normalization
+4. **Recommended implementation order**:
+   - **Stream D schema changes** (evidence truncation, new fields) — merge first
+   - **Stream A** (OpenAPI cleanup + codegen) — depends on Stream D schemas
+   - **Stream C** (CI drift checks + contract tests) — can run in parallel with Stream A
+   - **Stream B** (frontend migration) — depends on Stream A delivering generated types
+5. **Validate exit criteria** from the overview document before declaring Phase 3 complete
+
+## Key Architecture Decisions
+
+- **`openapi-fetch` over `openapi-react-query`**: Preserves existing TanStack Query hooks and query key factories that drive SSE cache invalidation
+- **Committed schema + committed types**: Both `openapi.json` and `schema.d.ts` committed to repo for CI drift detection
+- **Incremental migration**: Feature-by-feature (auth → settings → scans → nodes → edges → graph), not big-bang
+- **SSE stays hand-written**: `openapi-fetch` doesn't support `text/event-stream`; SSE endpoint excluded via `include_in_schema=False`
+- **Evidence truncation**: List views return `evidence_count` + preview only; full evidence on-demand in detail panels
+
+## Exit Criteria (from Development Plan §5)
+
+- [ ] `openapi.json` committed, CI drift check passes
+- [ ] `schema.d.ts` generated and committed in `packages/api-client`
+- [ ] All frontend features migrated from `api.ts` to generated `openapi-fetch` client
+- [ ] Contract tests validate all endpoint paths, tags, and response shapes
+- [ ] Error responses conform to `{ error: { code, message, details, request_id } }` envelope
+- [ ] Graph query performance meets targets (subgraph <500ms, neighbors <200ms)
+- [ ] Evidence truncation reduces list payload by ≥70%
+- [ ] Old `apps/web/src/lib/api.ts` deleted
+
+## Multi-Model Validation
+
+Each section was drafted by a different AI model and cross-reviewed by all three:
+- **Stream A** (GPT-5.4): OpenAPI configuration, operation IDs, codegen pipeline
+- **Stream B** (Claude Sonnet 4.6): Frontend migration patterns, error handling, type extraction
+- **Stream C** (Claude Opus 4.6): CI drift detection, contract testing, cross-platform scripting
+- **Stream D** (Claude Sonnet 4.6): Performance optimization, schema evolution, export validation
+- **Review**: Cross-model validation by GPT-5.4 + Sonnet 4.6 + Opus 4.6 caught 35 issues (8 critical, 15 important, 12 minor)

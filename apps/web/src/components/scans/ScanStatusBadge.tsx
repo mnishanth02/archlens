@@ -25,11 +25,11 @@ const statusConfig: Record<ScanStatus, { label: string; className: string }> = {
 };
 
 interface ScanStatusBadgeProps {
-  status: ScanStatus;
+  status: ScanStatus | string;
 }
 
 export function ScanStatusBadge({ status }: ScanStatusBadgeProps) {
-  const config = statusConfig[status] ?? { label: status, className: "" };
+  const config = statusConfig[status as ScanStatus] ?? { label: status, className: "" };
   return (
     <Badge variant="outline" className={config.className}>
       {config.label}

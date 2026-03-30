@@ -27,7 +27,7 @@ from archlens.schemas.common import (
     WorkerStatus,
 )
 
-router = APIRouter(tags=["health", "auth"])
+router = APIRouter()
 
 
 def ready_failure_response(
@@ -53,12 +53,22 @@ def ready_failure_response(
     )
 
 
-@router.get("/health/live", response_model=HealthLiveResponse)
+@router.get(
+    "/health/live",
+    response_model=HealthLiveResponse,
+    tags=["health"],
+    operation_id="health-live",
+)
 async def health_live() -> HealthLiveResponse:
     return HealthLiveResponse(status="ok")
 
 
-@router.get("/health/ready", response_model=HealthReadyResponse)
+@router.get(
+    "/health/ready",
+    response_model=HealthReadyResponse,
+    tags=["health"],
+    operation_id="health-ready",
+)
 async def health_ready(
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> HealthReadyResponse | JSONResponse:
@@ -122,13 +132,23 @@ async def health_ready(
     )
 
 
-@router.post("/auth/token", response_model=AuthTokenResponse)
+@router.post(
+    "/auth/token",
+    response_model=AuthTokenResponse,
+    tags=["auth"],
+    operation_id="auth-token",
+)
 async def auth_token(payload: AuthTokenRequest) -> AuthTokenResponse:
     verify_token(payload.token)
     return AuthTokenResponse(access_token=payload.token, token_type="bearer")
 
 
-@router.get("/auth/me", response_model=AuthMeResponse)
+@router.get(
+    "/auth/me",
+    response_model=AuthMeResponse,
+    tags=["auth"],
+    operation_id="auth-me",
+)
 async def auth_me(
     subject: str = Depends(get_current_user),
 ) -> AuthMeResponse:

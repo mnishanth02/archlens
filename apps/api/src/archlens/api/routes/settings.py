@@ -31,7 +31,7 @@ from archlens.services.scm import (
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/settings", tags=["settings"])
+router = APIRouter(prefix="/settings")
 
 
 def _error_response(
@@ -70,7 +70,12 @@ def _mask_stored_pat(config: dict[str, Any]) -> str:
     return mask_pat(_decrypt_pat(encrypted_pat))
 
 
-@router.get("/bitbucket", response_model=BitbucketConfigRead)
+@router.get(
+    "/bitbucket",
+    response_model=BitbucketConfigRead,
+    tags=["settings"],
+    operation_id="settings-get-bitbucket",
+)
 async def get_bitbucket_config(
     _current_user: str = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_db),  # noqa: B008
@@ -96,7 +101,12 @@ async def get_bitbucket_config(
         )
 
 
-@router.put("/bitbucket", response_model=BitbucketConfigRead)
+@router.put(
+    "/bitbucket",
+    response_model=BitbucketConfigRead,
+    tags=["settings"],
+    operation_id="settings-update-bitbucket",
+)
 async def update_bitbucket_config(
     payload: BitbucketConfigUpdate,
     _current_user: str = Depends(get_current_user),  # noqa: B008
@@ -126,7 +136,12 @@ async def update_bitbucket_config(
         )
 
 
-@router.post("/bitbucket/test", response_model=BitbucketTestResponse)
+@router.post(
+    "/bitbucket/test",
+    response_model=BitbucketTestResponse,
+    tags=["settings"],
+    operation_id="settings-test-bitbucket",
+)
 async def test_bitbucket_config(
     payload: BitbucketTestRequest,
     _current_user: str = Depends(get_current_user),  # noqa: B008

@@ -8,7 +8,7 @@ export interface GraphNode {
   id: string;
   name: string;
   type: NodeType;
-  repo_id: string | null;
+  repo_id?: string | null;
   metadata: Record<string, unknown>;
   x?: number;
   y?: number;

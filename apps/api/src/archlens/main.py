@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from archlens.api.routes.bitbucket import router as bitbucket_router
 from archlens.api.routes.graph import router as graph_router
@@ -20,6 +21,7 @@ from archlens.api.routes.settings import router as settings_router
 from archlens.core.config import get_settings
 from archlens.core.db import SessionLocal, dispose_engine
 from archlens.core.logging import configure_logging, get_logger, request_id_context
+from archlens.openapi_config import OPENAPI_TAGS, generate_operation_id
 from archlens.services.bitbucket import bootstrap_bitbucket_settings
 
 
@@ -45,6 +47,8 @@ def create_app() -> FastAPI:
         title="ArchLens API",
         version="0.1.0",
         lifespan=lifespan,
+        openapi_tags=OPENAPI_TAGS,
+        generate_unique_id_function=generate_operation_id,
     )
 
     app.add_middleware(
@@ -55,6 +59,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
         expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     @app.middleware("http")
     async def add_request_id(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]

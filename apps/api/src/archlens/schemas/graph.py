@@ -119,7 +119,9 @@ class EdgeOut(BaseModel):
     target_id: str
     type: str
     confidence: str
-    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] | None = Field(default_factory=list)
+    evidence_count: int = 0
+    evidence_preview: list[dict[str, Any]] = Field(default_factory=list)
     status: str
     first_seen_scan_id: str | None = None
     last_seen_scan_id: str | None = None
@@ -129,6 +131,23 @@ class EdgeOut(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict, alias="metadata_json")
     created_at: datetime
     updated_at: datetime
+
+    @classmethod
+    def from_orm_truncated(
+        cls,
+        edge: Any,
+        include_evidence: bool = False,
+        preview_limit: int = 2,
+    ) -> EdgeOut:
+        """Create EdgeOut with optional evidence truncation.
+        Uses model_validate first for correct alias handling (errata E22)."""
+        full = cls.model_validate(edge)
+        evidence_list = full.evidence or []
+        full.evidence_count = len(evidence_list)
+        full.evidence_preview = evidence_list[:preview_limit]
+        if not include_evidence:
+            full.evidence = None
+        return full
 
 
 class EdgeDetail(EdgeOut):
@@ -194,6 +213,8 @@ class GraphQueryParams(BaseModel):
     repo_id: str | None = None
     scan_id: str | None = None
     q: str | None = None
+    include_evidence: bool = False
+    max_nodes: int = Field(default=250, ge=1, le=500)
 
     def parsed_node_types(self) -> list[str] | None:
         if self.node_types is None:
@@ -223,6 +244,7 @@ class EdgeQueryParams(BaseModel):
     source_id: str | None = None
     target_id: str | None = None
     scan_id: str | None = None
+    include_evidence: bool = False
 
 
 class NeighborParams(BaseModel):
@@ -269,6 +291,8 @@ class GraphExportParams(ExportQueryParams):
 class SubgraphResponse(BaseModel):
     nodes: list[NodeOut]
     edges: list[EdgeOut]
+    truncated: bool = False
+    total_nodes_matched: int = 0
 
 
 class NeighborResponse(BaseModel):

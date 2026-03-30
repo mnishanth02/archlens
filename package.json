@@ -10,6 +10,8 @@
     "api:dev": "cd apps/api && python -m uvicorn archlens.main:app --reload --host 0.0.0.0 --port 8000",
     "api:test": "cd apps/api && python -m pytest",
     "api:lint": "cd apps/api && ruff check src/ tests/",
+    "api-client:generate": "pnpm --filter @archlens/api-client generate",
+    "api-client:build": "pnpm api-client:generate",
     "compose:up": "docker compose up --build",
     "compose:down": "docker compose down",
     "compose:reset": "docker compose down -v && docker compose up --build"

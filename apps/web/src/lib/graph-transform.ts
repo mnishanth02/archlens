@@ -69,7 +69,7 @@ export function transformSubgraph(response: SubgraphResponse): GraphData {
     name: n.name,
     type: n.type as NodeType,
     repo_id: n.repo_id,
-    metadata: n.metadata,
+    metadata: n.metadata_json ?? {},
     color: getNodeColor(n.type),
   }));
 

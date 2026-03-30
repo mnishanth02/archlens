@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import type { NodeDetail, NeighborResponse } from "@/types";
+import { client } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 
 export const nodeKeys = {
   all: ["nodes"] as const,
@@ -13,7 +13,15 @@ export const nodeKeys = {
 export const nodeDetailOptions = (nodeId: string) =>
   queryOptions({
     queryKey: nodeKeys.detail(nodeId),
-    queryFn: () => api.get<NodeDetail>(`/api/v1/nodes/${nodeId}`),
+    queryFn: async () => {
+      const { data, error, response } = await client.GET("/api/v1/nodes/{node_id}", {
+        params: { path: { node_id: nodeId } },
+      });
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return data;
+    },
     enabled: !!nodeId,
     staleTime: 5 * 60 * 1000,
   });
@@ -24,8 +32,22 @@ export const nodeNeighborsOptions = (
 ) =>
   queryOptions({
     queryKey: nodeKeys.neighbors(nodeId, params),
-    queryFn: () =>
-      api.get<NeighborResponse>(`/api/v1/nodes/${nodeId}/neighbors`, params),
+    queryFn: async () => {
+      const { data, error, response } = await client.GET("/api/v1/nodes/{node_id}/neighbors", {
+        params: {
+          path: { node_id: nodeId },
+          query: {
+            direction: params?.direction || undefined,
+            depth: params?.depth ? Number(params.depth) : undefined,
+            edge_types: params?.edge_types || undefined,
+          },
+        },
+      });
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return data;
+    },
     enabled: !!nodeId,
     staleTime: 5 * 60 * 1000,
   });

@@ -1,32 +1,28 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api } from "@/lib/api";
+import { client } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 import { toast } from "sonner";
 import { settingsKeys } from "./queries";
 import type {
-  BitbucketConfigRead,
   BitbucketConfigUpdate,
   BitbucketTestRequest,
-  BitbucketTestResponse,
 } from "@/types";
 
 export function useSaveSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: BitbucketConfigUpdate) => {
-      try {
-        return await api.put<BitbucketConfigRead>("/api/v1/settings/bitbucket", data);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          return api.post<BitbucketConfigRead>("/api/v1/settings/bitbucket", {
-            ...data,
-            pat: data.pat ?? "",
-          });
-        }
-        throw err;
+      const { data: result, error, response } = await client.PUT("/api/v1/settings/bitbucket", {
+        // cast needed: verify_ssl is optional in @/types but required in generated schema
+        body: data as never,
+      });
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
       }
+      return result;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: settingsKeys.bitbucket() });
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.bitbucket() });
       toast.success("Settings saved successfully");
     },
     onError: (error) => {
@@ -39,7 +35,15 @@ export function useSaveSettings() {
 
 export function useTestConnection() {
   return useMutation({
-    mutationFn: (data: BitbucketTestRequest) =>
-      api.post<BitbucketTestResponse>("/api/v1/settings/bitbucket/test", data),
+    mutationFn: async (data: BitbucketTestRequest) => {
+      const { data: result, error, response } = await client.POST("/api/v1/settings/bitbucket/test", {
+        // cast needed: verify_ssl is optional in @/types but required in generated schema
+        body: data as never,
+      });
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return result;
+    },
   });
 }

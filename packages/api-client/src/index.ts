@@ -1,2 +1,2 @@
-// Placeholder — this package is populated in Phase 3 via openapi-typescript codegen.
-export {};
+export { createApiClient, type ApiClient, type ClientOptions } from "./client.js";
+export type { components, operations, paths } from "./schema.js";

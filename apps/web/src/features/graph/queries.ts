@@ -1,11 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import type {
-  Paginated,
-  NodeOut,
-  SubgraphResponse,
-  NeighborResponse,
-} from "@/types";
+import { client } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 
 export interface GraphQueryParams {
   root_node_id?: string;
@@ -32,12 +27,26 @@ export const graphKeys = {
 export const subgraphOptions = (params: GraphQueryParams) =>
   queryOptions({
     queryKey: graphKeys.subgraph(params),
-    queryFn: () => {
-      const queryParams: Record<string, string> = {};
-      Object.entries(params).forEach(([k, v]) => {
-        if (v !== undefined && v !== "") queryParams[k] = v;
+    queryFn: async () => {
+      const { data, error, response } = await client.GET("/api/v1/graph", {
+        params: {
+          query: {
+            root_node_id: params.root_node_id || undefined,
+            depth: params.depth ? Number(params.depth) : undefined,
+            node_types: params.node_types || undefined,
+            edge_types: params.edge_types || undefined,
+            status: params.status || undefined,
+            confidence: params.confidence || undefined,
+            repo_id: params.repo_id || undefined,
+            scan_id: params.scan_id || undefined,
+            q: params.q || undefined,
+          },
+        },
       });
-      return api.get<SubgraphResponse>("/api/v1/graph", queryParams);
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return data;
     },
     enabled: !!(params.root_node_id || params.q),
     staleTime: 30_000,
@@ -46,12 +55,15 @@ export const subgraphOptions = (params: GraphQueryParams) =>
 export const nodeSearchOptions = (q: string) =>
   queryOptions({
     queryKey: graphKeys.nodeSearch(q),
-    queryFn: () =>
-      api.get<Paginated<NodeOut>>("/api/v1/nodes", {
-        q,
-        page: "1",
-        page_size: "10",
-      }),
+    queryFn: async () => {
+      const { data, error, response } = await client.GET("/api/v1/nodes", {
+        params: { query: { q, page: 1, page_size: 10 } },
+      });
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return data;
+    },
     enabled: q.length >= 2,
     staleTime: 10_000,
   });
@@ -71,15 +83,21 @@ export const neighborOptions = (
       nodeId,
       opts as Record<string, string>,
     ),
-    queryFn: () => {
-      const params: Record<string, string> = {};
-      Object.entries(opts).forEach(([k, v]) => {
-        if (v !== undefined && v !== "") params[k] = v;
+    queryFn: async () => {
+      const { data, error, response } = await client.GET("/api/v1/nodes/{node_id}/neighbors", {
+        params: {
+          path: { node_id: nodeId },
+          query: {
+            direction: opts.direction || undefined,
+            depth: opts.depth ? Number(opts.depth) : undefined,
+            edge_types: opts.edge_types || undefined,
+          },
+        },
       });
-      return api.get<NeighborResponse>(
-        `/api/v1/nodes/${nodeId}/neighbors`,
-        params,
-      );
+      if (error) {
+        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+      }
+      return data;
     },
     enabled: !!nodeId,
   });

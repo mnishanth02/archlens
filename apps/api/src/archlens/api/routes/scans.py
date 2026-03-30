@@ -36,7 +36,7 @@ from archlens.services.sse import (
     scan_event_bus,
 )
 
-router = APIRouter(prefix="/scans", tags=["scans"])
+router = APIRouter(prefix="/scans")
 logger = get_logger(__name__)
 
 VALID_SCAN_STATUSES = {"queued", "running", "succeeded", "partial", "failed"}
@@ -175,7 +175,13 @@ async def event_generator(
 # ---------------------------------------------------------------------------
 
 
-@router.post("", response_model=ScanDetail, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ScanDetail,
+    status_code=status.HTTP_201_CREATED,
+    tags=["scans"],
+    operation_id="scans-create",
+)
 async def create_scan(
     payload: ScanCreateRequest,
     db: AsyncSession = Depends(get_db),  # noqa: B008
@@ -197,7 +203,12 @@ async def create_scan(
     return ScanDetail.model_validate(scan_job)
 
 
-@router.get("", response_model=PaginatedScans)
+@router.get(
+    "",
+    response_model=PaginatedScans,
+    tags=["scans"],
+    operation_id="scans-list",
+)
 async def list_scans(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
@@ -214,7 +225,12 @@ async def list_scans(
     return build_paginated_scans(items, page, page_size, total)
 
 
-@router.get("/{scan_id}", response_model=ScanDetail)
+@router.get(
+    "/{scan_id}",
+    response_model=ScanDetail,
+    tags=["scans"],
+    operation_id="scans-get",
+)
 async def get_scan(
     scan_id: str,
     db: AsyncSession = Depends(get_db),  # noqa: B008
@@ -226,7 +242,12 @@ async def get_scan(
     return ScanDetail.model_validate(scan)
 
 
-@router.get("/{scan_id}/repos", response_model=PaginatedRepoStatuses)
+@router.get(
+    "/{scan_id}/repos",
+    response_model=PaginatedRepoStatuses,
+    tags=["scans"],
+    operation_id="scans-list-repos",
+)
 async def list_scan_repos(
     scan_id: str,
     page: int = Query(default=1, ge=1),
@@ -247,7 +268,12 @@ async def list_scan_repos(
     return build_paginated_repos(items, page, page_size, total)
 
 
-@router.post("/{scan_id}/retry", response_model=ScanSummary)
+@router.post(
+    "/{scan_id}/retry",
+    response_model=ScanSummary,
+    tags=["scans"],
+    operation_id="scans-retry",
+)
 async def retry_scan(
     scan_id: str,
     payload: RetryRequest,
@@ -273,7 +299,7 @@ async def retry_scan(
     return ScanSummary.model_validate(scan_job)
 
 
-@router.get("/{scan_id}/events")
+@router.get("/{scan_id}/events", include_in_schema=False)
 async def scan_events(
     scan_id: str,
     request: Request,

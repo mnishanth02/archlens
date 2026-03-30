@@ -22,7 +22,7 @@ from archlens.services.scm import (
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/bitbucket", tags=["bitbucket"])
+router = APIRouter(prefix="/bitbucket")
 
 
 def _error_response(
@@ -77,7 +77,12 @@ def _map_scm_error(exc: SCMError) -> JSONResponse:
     )
 
 
-@router.get("/projects", response_model=PaginatedProjects)
+@router.get(
+    "/projects",
+    response_model=PaginatedProjects,
+    tags=["bitbucket"],
+    operation_id="bitbucket-list-projects",
+)
 async def list_bitbucket_projects(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
@@ -100,7 +105,12 @@ async def list_bitbucket_projects(
         return _map_scm_error(exc)
 
 
-@router.get("/projects/{project_key}/repos", response_model=PaginatedRepos)
+@router.get(
+    "/projects/{project_key}/repos",
+    response_model=PaginatedRepos,
+    tags=["bitbucket"],
+    operation_id="bitbucket-list-repos",
+)
 async def list_bitbucket_repos(
     project_key: str,
     page: int = Query(1, ge=1),

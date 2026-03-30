@@ -54,7 +54,7 @@ function NodeDetailContent({
 
   if (!node) return null;
 
-  const metadataEntries = Object.entries(node.metadata ?? {});
+  const metadataEntries = Object.entries(node.metadata_json ?? {});
 
   return (
     <div className="px-6 py-4">
@@ -113,14 +113,14 @@ function NodeDetailContent({
           )}
 
           {/* Aliases */}
-          {node.aliases.length > 0 && (
+          {(node.aliases?.length ?? 0) > 0 && (
             <Card>
               <CardHeader className="pb-2 pt-4">
                 <CardTitle className="text-sm">Aliases</CardTitle>
               </CardHeader>
               <CardContent className="pb-4">
                 <ul className="space-y-1">
-                  {node.aliases.map((alias) => (
+                  {node.aliases?.map((alias) => (
                     <li key={alias.id} className="flex items-center gap-2 text-sm">
                       <span className="font-mono">{alias.alias}</span>
                       <Badge variant="outline" className="text-xs">

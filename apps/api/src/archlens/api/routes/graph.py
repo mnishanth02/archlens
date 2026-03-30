@@ -34,7 +34,7 @@ from archlens.services.graph import (
     NodeNotFoundError,
 )
 
-router = APIRouter(tags=["graph", "nodes", "edges", "export"])
+router = APIRouter()
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +72,12 @@ def _ts() -> str:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/nodes", response_model=NodeListResponse)
+@router.get(
+    "/nodes",
+    response_model=NodeListResponse,
+    tags=["nodes"],
+    operation_id="nodes-list",
+)
 async def list_nodes(
     q: str | None = None,
     type: str | None = None,
@@ -88,7 +93,12 @@ async def list_nodes(
     return await graph_service.search_nodes(db, params)
 
 
-@router.get("/nodes/{node_id}", response_model=NodeDetail)
+@router.get(
+    "/nodes/{node_id}",
+    response_model=NodeDetail,
+    tags=["nodes"],
+    operation_id="nodes-get",
+)
 async def get_node(
     node_id: Annotated[str, Path(description="Node identifier (may contain colons)")],
     db: AsyncSession = Depends(get_db),  # noqa: B008
@@ -103,7 +113,12 @@ async def get_node(
     return detail
 
 
-@router.get("/nodes/{node_id}/neighbors", response_model=NeighborResponse)
+@router.get(
+    "/nodes/{node_id}/neighbors",
+    response_model=NeighborResponse,
+    tags=["nodes"],
+    operation_id="nodes-neighbors",
+)
 async def get_neighbors(
     node_id: Annotated[str, Path(description="Node identifier")],
     direction: str = Query(default="both", pattern="^(in|out|both)$"),
@@ -131,7 +146,12 @@ async def get_neighbors(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/edges", response_model=EdgeListResponse)
+@router.get(
+    "/edges",
+    response_model=EdgeListResponse,
+    tags=["edges"],
+    operation_id="edges-list",
+)
 async def list_edges(
     source_id: str | None = None,
     target_id: str | None = None,
@@ -139,6 +159,7 @@ async def list_edges(
     status: str | None = None,
     confidence: str | None = None,
     scan_id: str | None = None,
+    include_evidence: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     db: AsyncSession = Depends(get_db),  # noqa: B008
@@ -151,13 +172,19 @@ async def list_edges(
         status=status,
         confidence=confidence,
         scan_id=scan_id,
+        include_evidence=include_evidence,
         page=page,
         page_size=page_size,
     )
     return await graph_service.list_edges(db, params)
 
 
-@router.get("/edges/{edge_id}", response_model=EdgeDetail)
+@router.get(
+    "/edges/{edge_id}",
+    response_model=EdgeDetail,
+    tags=["edges"],
+    operation_id="edges-get",
+)
 async def get_edge(
     edge_id: Annotated[str, Path(description="Edge identifier")],
     db: AsyncSession = Depends(get_db),  # noqa: B008
@@ -172,7 +199,12 @@ async def get_edge(
     return detail
 
 
-@router.patch("/edges/{edge_id}", response_model=EdgeOut)
+@router.patch(
+    "/edges/{edge_id}",
+    response_model=EdgeOut,
+    tags=["edges"],
+    operation_id="edges-curate",
+)
 async def curate_edge(
     edge_id: Annotated[str, Path(description="Edge identifier")],
     body: EdgeCurationRequest,
@@ -194,7 +226,12 @@ async def curate_edge(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/graph", response_model=SubgraphResponse)
+@router.get(
+    "/graph",
+    response_model=SubgraphResponse,
+    tags=["graph"],
+    operation_id="graph-subgraph",
+)
 async def get_subgraph(
     root_node_id: str | None = None,
     depth: int = Query(default=1, ge=1, le=3),
@@ -205,6 +242,8 @@ async def get_subgraph(
     repo_id: str | None = None,
     scan_id: str | None = None,
     q: str | None = None,
+    include_evidence: bool = Query(default=False),
+    max_nodes: int = Query(default=250, ge=1, le=500),
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
 ) -> SubgraphResponse:
@@ -218,6 +257,8 @@ async def get_subgraph(
         repo_id=repo_id,
         scan_id=scan_id,
         q=q,
+        include_evidence=include_evidence,
+        max_nodes=max_nodes,
     )
     return await graph_service.query_subgraph(db, params)
 
@@ -227,7 +268,26 @@ async def get_subgraph(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/export/nodes")
+@router.get(
+    "/export/nodes",
+    tags=["export"],
+    operation_id="export-nodes",
+    responses={
+        200: {
+            "description": "Export file",
+            "content": {
+                "application/json": {"schema": {"type": "string", "format": "binary"}},
+                "text/csv": {"schema": {"type": "string", "format": "binary"}},
+            },
+            "headers": {
+                "Content-Disposition": {
+                    "description": "Attachment filename",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    },
+)
 async def export_nodes(
     format: str = Query(default="json", pattern="^(csv|json)$"),
     type: str | None = None,
@@ -250,7 +310,26 @@ async def export_nodes(
     )
 
 
-@router.get("/export/edges")
+@router.get(
+    "/export/edges",
+    tags=["export"],
+    operation_id="export-edges",
+    responses={
+        200: {
+            "description": "Export file",
+            "content": {
+                "application/json": {"schema": {"type": "string", "format": "binary"}},
+                "text/csv": {"schema": {"type": "string", "format": "binary"}},
+            },
+            "headers": {
+                "Content-Disposition": {
+                    "description": "Attachment filename",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    },
+)
 async def export_edges(
     format: str = Query(default="json", pattern="^(csv|json)$"),
     type: str | None = None,
@@ -274,7 +353,26 @@ async def export_edges(
     )
 
 
-@router.get("/export/graph")
+@router.get(
+    "/export/graph",
+    tags=["export"],
+    operation_id="export-graph",
+    responses={
+        200: {
+            "description": "Export file",
+            "content": {
+                "application/json": {"schema": {"type": "string", "format": "binary"}},
+                "text/csv": {"schema": {"type": "string", "format": "binary"}},
+            },
+            "headers": {
+                "Content-Disposition": {
+                    "description": "Attachment filename",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    },
+)
 async def export_graph(
     format: str = Query(default="json", pattern="^(csv|json)$"),
     root_node_id: str | None = None,

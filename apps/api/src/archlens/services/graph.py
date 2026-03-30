@@ -449,9 +449,15 @@ async def query_subgraph(
     node_stmt = node_stmt.order_by(Node.name)
 
     result = await session.execute(node_stmt)
-    all_nodes = result.scalars().all()
-    visible_ids = {n.id for n in all_nodes}
-    nodes = [NodeOut.model_validate(n) for n in all_nodes]
+    all_nodes_rows = result.scalars().all()
+    all_node_ids = [n.id for n in all_nodes_rows]
+
+    total_matched = len(all_node_ids)
+    truncated = total_matched > params.max_nodes
+    node_ids_capped = all_node_ids[: params.max_nodes]
+    visible_nodes = [n for n in all_nodes_rows if n.id in set(node_ids_capped)]
+    visible_ids = {n.id for n in visible_nodes}
+    nodes = [NodeOut.model_validate(n) for n in visible_nodes]
 
     # Load edges connecting visible nodes
     if visible_ids:
@@ -473,11 +479,16 @@ async def query_subgraph(
                 )
             )
         result = await session.execute(edge_stmt)
-        edges = [EdgeOut.model_validate(e) for e in result.scalars().all()]
+        edges = [
+            EdgeOut.from_orm_truncated(e, include_evidence=params.include_evidence)
+            for e in result.scalars().all()
+        ]
     else:
         edges = []
 
-    return SubgraphResponse(nodes=nodes, edges=edges)
+    return SubgraphResponse(
+        nodes=nodes, edges=edges, truncated=truncated, total_nodes_matched=total_matched
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +560,10 @@ async def list_edges(
     rows = result.all()
 
     total = rows[0][1] if rows else 0
-    items = [EdgeOut.model_validate(row[0]) for row in rows]
+    items = [
+        EdgeOut.from_orm_truncated(row[0], include_evidence=params.include_evidence)
+        for row in rows
+    ]
 
     return EdgeListResponse(
         items=items, page=params.page, page_size=params.page_size, total=total

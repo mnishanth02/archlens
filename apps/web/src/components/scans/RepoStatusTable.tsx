@@ -96,7 +96,7 @@ export function RepoStatusTable({ scanId }: RepoStatusTableProps) {
               </TableRow>
             )}
             {data?.items.map((item) => {
-              const cfg = repoStatusConfig[item.status] ?? {
+              const cfg = repoStatusConfig[item.status as RepoScanStatus] ?? {
                 label: item.status,
                 className: "",
               };

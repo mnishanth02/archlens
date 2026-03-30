@@ -152,7 +152,7 @@ function EdgeDetailContent({
           <CurationControls
             edgeId={edgeId}
             currentStatus={edge.status as EdgeStatus}
-            currentNote={edge.curation_note}
+            currentNote={edge.curation_note ?? null}
           />
         </CardContent>
       </Card>

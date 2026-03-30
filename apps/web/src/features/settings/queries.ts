@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, api } from "@/lib/api";
-import type { BitbucketConfigRead } from "@/types";
+import { client } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-error";
 
 export const settingsKeys = {
   all: ["settings"] as const,
@@ -10,7 +10,15 @@ export const settingsKeys = {
 export const bitbucketConfigQuery = () =>
   queryOptions({
     queryKey: settingsKeys.bitbucket(),
-    queryFn: () => api.get<BitbucketConfigRead>("/api/v1/settings/bitbucket"),
+    queryFn: async () => {
+      const result = await client.GET("/api/v1/settings/bitbucket");
+      if (!result.response.ok) {
+        const err = result.error as { detail?: string } | undefined;
+        const detail = err?.detail ?? result.response.statusText;
+        throw new ApiError(result.response.status, detail, result.error);
+      }
+      return result.data!;
+    },
     retry: (failureCount, error) => {
       if (error instanceof ApiError && error.status === 404) return false;
       return failureCount < 1;
