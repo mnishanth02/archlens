@@ -51,10 +51,19 @@ export function defaultFilters(): GraphFilterState {
   };
 }
 
+/**
+ * Toggle an item in a Set. Prevents removing the last item to avoid
+ * the "empty set → omitted param → no filter" ambiguity (errata E3).
+ */
 export function toggleSetItem<T>(set: Set<T>, item: T): Set<T> {
   const next = new Set(set);
-  if (next.has(item)) next.delete(item);
-  else next.add(item);
+  if (next.has(item)) {
+    // Prevent deselecting the last item — empty set is ambiguous
+    if (next.size <= 1) return set;
+    next.delete(item);
+  } else {
+    next.add(item);
+  }
   return next;
 }
 

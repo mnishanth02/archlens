@@ -19,14 +19,12 @@ interface GraphTooltipProps {
   hoverNode: HoverNode | null;
   hoverLink: HoverLink | null;
   graphData: GraphData;
-  containerRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function GraphTooltip({
   hoverNode,
   hoverLink,
   graphData,
-  containerRef,
 }: GraphTooltipProps) {
   if (!hoverNode && !hoverLink) return null;
 
@@ -34,15 +32,12 @@ export function GraphTooltip({
     const node = graphData.nodes.find((n) => n.id === hoverNode.id);
     if (!node) return null;
 
-    // Offset relative to container
-    const containerRect = containerRef.current?.getBoundingClientRect();
-    const x = hoverNode.x - (containerRect?.left ?? 0);
-    const y = hoverNode.y - (containerRect?.top ?? 0);
-
+    // graph2ScreenCoords returns canvas-local coords; the tooltip is absolutely
+    // positioned inside the same container that holds the canvas, so use directly
     return (
       <div
         className="pointer-events-none absolute z-50 rounded-md border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
-        style={{ left: x + 12, top: y - 10 }}
+        style={{ left: hoverNode.x + 12, top: hoverNode.y - 10 }}
       >
         <p className="font-medium">{node.name}</p>
         <p className="text-muted-foreground">{node.type}</p>

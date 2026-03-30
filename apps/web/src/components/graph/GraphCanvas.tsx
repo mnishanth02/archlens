@@ -71,6 +71,13 @@ export function GraphCanvas({
   }, [data]);
 
   // Single-click vs double-click disambiguation (300ms)
+  // FIX: Clear timer on unmount to prevent ghost selection
+  useEffect(() => {
+    return () => {
+      if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+    };
+  }, []);
+
   const handleNodeClick = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (node: any) => {

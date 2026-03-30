@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { Loader2, AlertCircle, PanelLeftClose, PanelLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GraphCanvas } from "@/components/graph/GraphCanvas";
@@ -30,7 +30,7 @@ export function GraphPage() {
   // Subgraph data
   const {
     graphData,
-    setGraphData,
+    updateGraphData,
     isLoading: graphLoading,
     isError,
     error,
@@ -38,11 +38,18 @@ export function GraphPage() {
   } = useSubgraph(queryParams);
 
   // Expand-on-demand
-  const { expand, isExpanding } = useExpandNode(
-    graphData,
-    setGraphData,
+  const { expand, isExpanding, resetExpanded } = useExpandNode(
+    updateGraphData,
     filters,
   );
+
+  // FIX: Reset expanded nodes when subgraph query params change
+  // Use JSON-stringified key for stable comparison (queryParams is a new object each render)
+  const queryParamsKey = JSON.stringify(queryParams);
+  useEffect(() => {
+    resetExpanded();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryParamsKey]);
 
   // Selection + hover
   const { selection, selectNode, selectEdge } =
@@ -197,7 +204,6 @@ export function GraphPage() {
             hoverNode={hoverNode}
             hoverLink={hoverLink}
             graphData={graphData}
-            containerRef={canvasAreaRef}
           />
         </div>
       </div>

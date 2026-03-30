@@ -9,6 +9,9 @@ import {
 import {
   defaultFilters,
   filtersToQueryParams,
+  ALL_EDGE_TYPES,
+  ALL_EDGE_STATUSES,
+  ALL_CONFIDENCES,
 } from "./state";
 import { transformSubgraph, mergeGraphData } from "@/lib/graph-transform";
 import type {
@@ -69,9 +72,18 @@ export function useSubgraph(queryParams: Record<string, string>) {
     }
   }, [query.data]);
 
+  // Functional updater for concurrent-safe expansion merges
+  const updateGraphData = useCallback(
+    (updater: (prev: GraphData) => GraphData) => {
+      setGraphData(updater);
+    },
+    [],
+  );
+
   return {
     graphData,
     setGraphData,
+    updateGraphData,
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,
@@ -80,8 +92,7 @@ export function useSubgraph(queryParams: Record<string, string>) {
 }
 
 export function useExpandNode(
-  currentData: GraphData,
-  setGraphData: (data: GraphData) => void,
+  setGraphData: (updater: (prev: GraphData) => GraphData) => void,
   filters: GraphFilterState,
 ) {
   const queryClient = useQueryClient();
@@ -97,13 +108,22 @@ export function useExpandNode(
         // ERRATA E13: Use queryClient.fetchQuery instead of calling queryFn directly
         // ERRATA E11: Pass current filter values to neighbor expansion
         const filterOpts: Record<string, string> = {};
-        if (filters.edgeTypes.size > 0 && filters.edgeTypes.size < 6) {
+        if (
+          filters.edgeTypes.size > 0 &&
+          filters.edgeTypes.size < ALL_EDGE_TYPES.length
+        ) {
           filterOpts.edge_types = [...filters.edgeTypes].join(",");
         }
-        if (filters.edgeStatuses.size > 0 && filters.edgeStatuses.size < 3) {
+        if (
+          filters.edgeStatuses.size > 0 &&
+          filters.edgeStatuses.size < ALL_EDGE_STATUSES.length
+        ) {
           filterOpts.status = [...filters.edgeStatuses].join(",");
         }
-        if (filters.confidences.size > 0 && filters.confidences.size < 3) {
+        if (
+          filters.confidences.size > 0 &&
+          filters.confidences.size < ALL_CONFIDENCES.length
+        ) {
           filterOpts.confidence = [...filters.confidences].join(",");
         }
 
@@ -118,15 +138,17 @@ export function useExpandNode(
           nodes: neighborData.nodes,
           edges: neighborData.edges,
         });
-        const merged = mergeGraphData(currentData, addition);
 
-        if (merged.nodes.length > 200) {
-          toast.warning(
-            "Graph is getting large (200+ nodes). Consider narrowing filters.",
-          );
-        }
-
-        setGraphData(merged);
+        // FIX: Use functional updater to avoid stale closure race condition
+        setGraphData((prev) => {
+          const merged = mergeGraphData(prev, addition);
+          if (merged.nodes.length > 200) {
+            toast.warning(
+              "Graph is getting large (200+ nodes). Consider narrowing filters.",
+            );
+          }
+          return merged;
+        });
         setExpandedIds((prev) => new Set([...prev, nodeId]));
       } catch {
         toast.error("Failed to expand node");
@@ -134,7 +156,7 @@ export function useExpandNode(
         setIsExpanding(false);
       }
     },
-    [currentData, expandedIds, queryClient, setGraphData, filters],
+    [expandedIds, queryClient, setGraphData, filters],
   );
 
   const resetExpanded = useCallback(() => setExpandedIds(new Set()), []);
