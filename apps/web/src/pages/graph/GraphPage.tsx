@@ -1,11 +1,213 @@
+import { useState, useCallback, useRef } from "react";
+import { Loader2, AlertCircle, PanelLeftClose, PanelLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { GraphCanvas } from "@/components/graph/GraphCanvas";
+import { GraphSearch } from "@/components/graph/GraphSearch";
+import { GraphFilters } from "@/components/graph/GraphFilters";
+import { GraphLegend } from "@/components/graph/GraphLegend";
+import { GraphTooltip } from "@/components/graph/GraphTooltip";
+import { GraphToolbar } from "@/components/graph/GraphToolbar";
+import {
+  useNodeSearch,
+  useGraphFilters,
+  useSubgraph,
+  useExpandNode,
+  useGraphSelection,
+} from "@/features/graph/hooks";
+
 export function GraphPage() {
+  const [showFilters, setShowFilters] = useState(true);
+  const canvasAreaRef = useRef<HTMLDivElement>(null);
+
+  // Search
+  const { rawQuery, setRawQuery, results, isLoading: searchLoading } =
+    useNodeSearch();
+
+  // Filters
+  const { filters, queryParams, updateFilter, reset: resetFilters } =
+    useGraphFilters();
+
+  // Subgraph data
+  const {
+    graphData,
+    setGraphData,
+    isLoading: graphLoading,
+    isError,
+    error,
+    refetch,
+  } = useSubgraph(queryParams);
+
+  // Expand-on-demand
+  const { expand, isExpanding } = useExpandNode(
+    graphData,
+    setGraphData,
+    filters,
+  );
+
+  // Selection + hover
+  const { selection, selectNode, selectEdge } =
+    useGraphSelection();
+
+  const [hoverNode, setHoverNode] = useState<{
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [hoverLink, setHoverLink] = useState<{
+    id: string;
+    source: unknown;
+    target: unknown;
+    type?: string;
+    status?: string;
+    confidence?: string;
+  } | null>(null);
+
+  // Search selection handler - sets root node
+  const handleSearchSelect = useCallback(
+    (nodeId: string) => {
+      updateFilter("rootNodeId", nodeId);
+    },
+    [updateFilter],
+  );
+
+  const handleNodeClick = useCallback(
+    (nodeId: string) => {
+      selectNode(nodeId);
+    },
+    [selectNode],
+  );
+
+  const handleNodeDoubleClick = useCallback(
+    (nodeId: string) => {
+      expand(nodeId);
+    },
+    [expand],
+  );
+
+  const handleLinkClick = useCallback(
+    (linkId: string) => {
+      selectEdge(linkId);
+    },
+    [selectEdge],
+  );
+
+  const handleHoverNode = useCallback(
+    (node: { id: string; x: number; y: number } | null) => {
+      setHoverNode(node);
+    },
+    [],
+  );
+
+  const handleHoverLink = useCallback(
+    (link: { id: string; source: unknown; target: unknown } | null) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setHoverLink(link as any);
+    },
+    [],
+  );
+
+  const hasRootOrQuery = !!(queryParams.root_node_id || queryParams.q);
+  const isEmpty = hasRootOrQuery && !graphLoading && graphData.nodes.length === 0;
+
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Architecture Graph</h1>
-        <p className="text-muted-foreground">
-          Interactive dependency graph. Coming in Phase 2.
-        </p>
+    <div className="flex h-full flex-col">
+      {/* ── Top bar: search + filter toggle ─────────────────── */}
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0"
+          onClick={() => setShowFilters((s) => !s)}
+          aria-label={showFilters ? "Hide filters" : "Show filters"}
+        >
+          {showFilters ? (
+            <PanelLeftClose className="h-4 w-4" />
+          ) : (
+            <PanelLeft className="h-4 w-4" />
+          )}
+        </Button>
+
+        <GraphSearch
+          rawQuery={rawQuery}
+          onQueryChange={setRawQuery}
+          results={results}
+          isLoading={searchLoading}
+          onSelect={handleSearchSelect}
+        />
+
+        {(graphLoading || isExpanding) && (
+          <Loader2 className="ml-auto h-4 w-4 animate-spin text-muted-foreground" />
+        )}
+      </div>
+
+      {/* ── Main area: sidebar + canvas ─────────────────────── */}
+      <div className="relative flex flex-1 overflow-hidden" ref={canvasAreaRef}>
+        {showFilters && (
+          <GraphFilters
+            filters={filters}
+            onUpdateFilter={updateFilter}
+            onReset={resetFilters}
+          />
+        )}
+
+        <div className="relative flex-1">
+          {/* Empty state */}
+          {!hasRootOrQuery && (
+            <div className="flex h-full items-center justify-center text-muted-foreground">
+              <p>Search for a node to begin exploring the graph.</p>
+            </div>
+          )}
+
+          {/* Error state */}
+          {isError && (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-destructive">
+              <AlertCircle className="h-8 w-8" />
+              <p className="text-sm">
+                Failed to load graph
+                {error instanceof Error ? `: ${error.message}` : ""}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {/* Empty result */}
+          {isEmpty && !isError && (
+            <div className="flex h-full items-center justify-center text-muted-foreground">
+              <p>No nodes found for this query. Try adjusting filters.</p>
+            </div>
+          )}
+
+          {/* Canvas */}
+          {hasRootOrQuery && !isError && graphData.nodes.length > 0 && (
+            <GraphCanvas
+              data={graphData}
+              selection={selection}
+              onNodeClick={handleNodeClick}
+              onNodeDoubleClick={handleNodeDoubleClick}
+              onLinkClick={handleLinkClick}
+              onHoverNode={handleHoverNode}
+              onHoverLink={handleHoverLink}
+            />
+          )}
+
+          {/* Tooltip overlay */}
+          <GraphTooltip
+            hoverNode={hoverNode}
+            hoverLink={hoverLink}
+            graphData={graphData}
+            containerRef={canvasAreaRef}
+          />
+        </div>
+      </div>
+
+      {/* ── Bottom bar: legend + toolbar ─────────────────────── */}
+      <div className="flex items-center justify-between">
+        <GraphLegend />
+        <div className="shrink-0 px-2">
+          <GraphToolbar canvasContainerRef={canvasAreaRef} />
+        </div>
       </div>
     </div>
   );
