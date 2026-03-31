@@ -471,6 +471,8 @@ def _detect_maven_multi_modules(
     module_names = re.findall(r"<module>([^<]+)</module>", parent_content)
     for mod_name in module_names:
         mod_dir = repo_path / mod_name.strip()
+        if not mod_dir.resolve().is_relative_to(repo_path.resolve()):
+            continue  # skip path traversal attempts
         mod_pom = mod_dir / "pom.xml"
         if not mod_pom.exists():
             continue
@@ -527,6 +529,8 @@ def _detect_gradle_modules(
         )
         for mod_name in included:
             mod_dir = repo_path / mod_name.strip().replace(":", "/")
+            if not mod_dir.resolve().is_relative_to(repo_path.resolve()):
+                continue  # skip path traversal attempts
             gradle_file = mod_dir / "build.gradle"
             if not gradle_file.exists():
                 gradle_file = mod_dir / "build.gradle.kts"
@@ -603,7 +607,8 @@ def _extract_code_dependencies(
         if not src_java.exists():
             src_java = module.path
 
-        for java_file in src_java.rglob("*.java"):
+        java_files = list(src_java.rglob("*.java"))[:5000]
+        for java_file in java_files:
             try:
                 content = java_file.read_text(
                     encoding="utf-8", errors="replace"
@@ -1586,7 +1591,10 @@ async def _persist_graph_results(
                     edge_stmt.excluded.last_seen_scan_id
                 ),
                 "evidence": text(
+                    "(SELECT jsonb_agg(e) FROM ("
+                    "SELECT jsonb_array_elements("
                     "edges.evidence || excluded.evidence"
+                    ") AS e LIMIT 50) sub)"
                 ),
             },
         )
@@ -1659,7 +1667,10 @@ async def _persist_graph_results(
                     edge_stmt.excluded.last_seen_scan_id
                 ),
                 "evidence": text(
+                    "(SELECT jsonb_agg(e) FROM ("
+                    "SELECT jsonb_array_elements("
                     "edges.evidence || excluded.evidence"
+                    ") AS e LIMIT 50) sub)"
                 ),
             },
         )

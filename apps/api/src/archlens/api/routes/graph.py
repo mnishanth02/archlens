@@ -379,14 +379,21 @@ async def export_graph(
     depth: int = Query(default=2, ge=1, le=3),
     node_types: str | None = None,
     edge_types: str | None = None,
+    max_nodes: int = Query(
+        default=10000,
+        ge=1,
+        le=50000,
+        description="Maximum nodes in export",
+    ),
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
 ) -> StreamingResponse:
-    params = GraphQueryParams(
+    params = GraphQueryParams.model_construct(
         root_node_id=root_node_id,
         depth=depth,
         node_types=node_types,
         edge_types=edge_types,
+        max_nodes=max_nodes,
     )
     gen = graph_service.export_graph(db, params, format=format)
     media = "text/csv" if format == "csv" else "application/json"

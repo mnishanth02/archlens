@@ -44,3 +44,11 @@ class TestGraphEndpoint:
             data = resp.json()
             assert "truncated" in data
             assert "total_nodes_matched" in data
+
+
+@pytest.mark.asyncio
+class TestGraphExportEndpoint:
+    async def test_max_nodes_validation_upper(self, client: AsyncClient):
+        """max_nodes > 50000 should be rejected for exports."""
+        resp = await client.get("/api/v1/export/graph?max_nodes=50001", headers=AUTH_HEADERS)
+        assert resp.status_code == 422

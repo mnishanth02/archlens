@@ -8,7 +8,7 @@
 FROM node:20-slim AS builder
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN npm install -g pnpm@9
 
 WORKDIR /workspace
 
@@ -23,8 +23,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
 
 # Install dependencies (cached unless package.json or lockfile changes)
-COPY pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+COPY pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 
 # Copy TypeScript configs
 COPY tsconfig.base.json ./
@@ -57,6 +57,11 @@ COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
 # Copy built static files from builder stage
 COPY --from=builder /workspace/apps/web/dist /usr/share/nginx/html
 
-EXPOSE 80
+RUN touch /var/run/nginx.pid && \
+    chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx /etc/nginx/conf.d /var/run/nginx.pid
+
+USER nginx
+
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]

@@ -33,7 +33,7 @@ export const scanListQuery = (filters: ScanFilters) =>
         },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -48,7 +48,7 @@ export const scanDetailQuery = (id: string) =>
         params: { path: { scan_id: id } },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -70,7 +70,7 @@ export const scanReposQuery = (scanId: string, params: Record<string, string>) =
         },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

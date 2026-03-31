@@ -1,20 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { paths } from "@archlens/api-client";
 import { client } from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 import { toast } from "sonner";
 import { scanKeys } from "./queries";
-import type { ScanCreateRequest } from "@/types";
+
+type CreateScanBody =
+  paths["/api/v1/scans"]["post"]["requestBody"]["content"]["application/json"];
 
 export function useCreateScan() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: ScanCreateRequest) => {
+    mutationFn: async (body: CreateScanBody) => {
       const { data, error, response } = await client.POST("/api/v1/scans", {
-        // cast needed: ScanOptions has optional booleans but schema requires them
-        body: body as never,
+        body,
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -38,7 +40,7 @@ export function useRetryScan() {
         body: { mode: "failed_only" },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

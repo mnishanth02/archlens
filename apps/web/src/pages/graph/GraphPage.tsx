@@ -22,6 +22,7 @@ export function GraphPage() {
   const [showFilters, setShowFilters] = useState(true);
   const [showExport, setShowExport] = useState(false);
   const canvasAreaRef = useRef<HTMLDivElement>(null);
+  const expandedIdsRef = useRef<Set<string>>(new Set());
 
   // Search
   const { rawQuery, setRawQuery, results, isLoading: searchLoading } =
@@ -39,12 +40,13 @@ export function GraphPage() {
     isError,
     error,
     refetch,
-  } = useSubgraph(queryParams);
+  } = useSubgraph(queryParams, expandedIdsRef);
 
   // Expand-on-demand
   const { expand, isExpanding, resetExpanded } = useExpandNode(
     updateGraphData,
     filters,
+    expandedIdsRef,
   );
 
   // FIX: Reset expanded nodes when subgraph query params change

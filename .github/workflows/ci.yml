@@ -36,7 +36,6 @@ jobs:
       ARCHLENS_DB_URL: postgresql+asyncpg://archlens:testpassword@localhost:5432/archlens_test
       ARCHLENS_MIGRATION_DB_URL: postgresql+psycopg2://archlens:testpassword@localhost:5432/archlens_test
       ARCHLENS_APP_TOKEN: ci-test-token-not-a-real-secret
-      ARCHLENS_SETTINGS_ENCRYPTION_KEY: txIn4GHQRIhKtLXMn9cY27zaliE9Ly76qaR21MHzBNM=
       ARCHLENS_WORKDIR: /tmp/archlens_repo_work
       ARCHLENS_LOG_LEVEL: WARNING
 
@@ -62,22 +61,34 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
+      - name: Generate ephemeral encryption key
+        id: gen-key
+        run: echo "key=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_OUTPUT"
+
       - name: Lint with ruff
         working-directory: apps/api
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: |
           ruff check src/ tests/
           ruff format --check src/ tests/
 
       - name: Type check with mypy
         working-directory: apps/api
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: mypy src/
 
       - name: Run Alembic migrations
         working-directory: apps/api
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: alembic upgrade head
 
       - name: Run tests with pytest
         working-directory: apps/api
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: python -m pytest --tb=short -q
 
   # ──────────────────────────────────────────────
@@ -148,7 +159,6 @@ jobs:
       ARCHLENS_DB_URL: sqlite+aiosqlite:///stub
       ARCHLENS_MIGRATION_DB_URL: sqlite:///stub
       ARCHLENS_APP_TOKEN: ci-contract-token-not-real
-      ARCHLENS_SETTINGS_ENCRYPTION_KEY: txIn4GHQRIhKtLXMn9cY27zaliE9Ly76qaR21MHzBNM=
 
     steps:
       - uses: actions/checkout@v4
@@ -164,6 +174,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
+      - name: Generate ephemeral encryption key
+        id: gen-key
+        run: echo "key=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_OUTPUT"
+
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -178,11 +192,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check OpenAPI schema drift
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: bash scripts/check-openapi-drift.sh
 
       - name: Check client types drift
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: bash scripts/check-client-drift.sh
 
       - name: Run contract tests
         working-directory: apps/api
+        env:
+          ARCHLENS_SETTINGS_ENCRYPTION_KEY: ${{ steps.gen-key.outputs.key }}
         run: python -m pytest tests/api/test_contract.py -v

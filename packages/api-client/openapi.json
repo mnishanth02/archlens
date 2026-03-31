@@ -1684,6 +1684,20 @@
               ],
               "title": "Edge Types"
             }
+          },
+          {
+            "name": "max_nodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50000,
+              "minimum": 1,
+              "description": "Maximum nodes in export",
+              "default": 10000,
+              "title": "Max Nodes"
+            },
+            "description": "Maximum nodes in export"
           }
         ],
         "responses": {

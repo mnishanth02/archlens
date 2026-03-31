@@ -44,7 +44,7 @@ export const subgraphOptions = (params: GraphQueryParams) =>
         },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -60,7 +60,7 @@ export const nodeSearchOptions = (q: string) =>
         params: { query: { q, page: 1, page_size: 10 } },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -95,7 +95,7 @@ export const neighborOptions = (
         },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

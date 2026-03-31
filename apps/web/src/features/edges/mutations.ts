@@ -23,7 +23,7 @@ export function useCurateEdge() {
         body,
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

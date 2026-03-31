@@ -446,16 +446,14 @@ async def query_subgraph(
         pattern = f"%{escaped}%"
         node_stmt = node_stmt.where(func.lower(Node.name).like(func.lower(pattern)))
 
+    count_stmt = select(func.count()).select_from(node_stmt.subquery())
+    total_matched = (await session.execute(count_stmt)).scalar() or 0
+
     node_stmt = node_stmt.order_by(Node.name)
-
-    result = await session.execute(node_stmt)
-    all_nodes_rows = result.scalars().all()
-    all_node_ids = [n.id for n in all_nodes_rows]
-
-    total_matched = len(all_node_ids)
+    limited_node_stmt = node_stmt.limit(params.max_nodes)
+    result = await session.execute(limited_node_stmt)
+    visible_nodes = result.scalars().all()
     truncated = total_matched > params.max_nodes
-    node_ids_capped = all_node_ids[: params.max_nodes]
-    visible_nodes = [n for n in all_nodes_rows if n.id in set(node_ids_capped)]
     visible_ids = {n.id for n in visible_nodes}
     nodes = [NodeOut.model_validate(n) for n in visible_nodes]
 

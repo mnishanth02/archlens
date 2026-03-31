@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import type { MutableRefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDebounce } from "@/hooks/useDebounce";
 import {
@@ -58,7 +59,10 @@ export function useGraphFilters() {
   return { filters, queryParams, updateFilter, reset, setFilters };
 }
 
-export function useSubgraph(queryParams: Record<string, string>) {
+export function useSubgraph(
+  queryParams: Record<string, string>,
+  expandedIdsRef: MutableRefObject<Set<string>>,
+) {
   const query = useQuery(subgraphOptions(queryParams));
   const [graphData, setGraphData] = useState<GraphData>({
     nodes: [],
@@ -68,9 +72,16 @@ export function useSubgraph(queryParams: Record<string, string>) {
   // ERRATA E6: Move subgraph-to-state synchronization into useEffect
   useEffect(() => {
     if (query.data) {
-      setGraphData(transformSubgraph(query.data));
+      const baseData = transformSubgraph(query.data);
+      if (expandedIdsRef.current.size === 0) {
+        setGraphData(baseData);
+      } else {
+        setGraphData((prev) =>
+          prev ? mergeGraphData(baseData, prev) : baseData,
+        );
+      }
     }
-  }, [query.data]);
+  }, [expandedIdsRef, query.data]);
 
   // Functional updater for concurrent-safe expansion merges
   const updateGraphData = useCallback(
@@ -94,37 +105,41 @@ export function useSubgraph(queryParams: Record<string, string>) {
 export function useExpandNode(
   setGraphData: (updater: (prev: GraphData) => GraphData) => void,
   filters: GraphFilterState,
+  expandedIdsRef: MutableRefObject<Set<string>>,
 ) {
   const queryClient = useQueryClient();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [isExpanding, setIsExpanding] = useState(false);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   const expand = useCallback(
     async (nodeId: string) => {
-      if (expandedIds.has(nodeId)) return;
+      if (expandedIdsRef.current.has(nodeId)) return;
       setIsExpanding(true);
 
       try {
         // ERRATA E13: Use queryClient.fetchQuery instead of calling queryFn directly
         // ERRATA E11: Pass current filter values to neighbor expansion
+        const activeFilters = filtersRef.current;
         const filterOpts: Record<string, string> = {};
         if (
-          filters.edgeTypes.size > 0 &&
-          filters.edgeTypes.size < ALL_EDGE_TYPES.length
+          activeFilters.edgeTypes.size > 0 &&
+          activeFilters.edgeTypes.size < ALL_EDGE_TYPES.length
         ) {
-          filterOpts.edge_types = [...filters.edgeTypes].join(",");
+          filterOpts.edge_types = [...activeFilters.edgeTypes].join(",");
         }
         if (
-          filters.edgeStatuses.size > 0 &&
-          filters.edgeStatuses.size < ALL_EDGE_STATUSES.length
+          activeFilters.edgeStatuses.size > 0 &&
+          activeFilters.edgeStatuses.size < ALL_EDGE_STATUSES.length
         ) {
-          filterOpts.status = [...filters.edgeStatuses].join(",");
+          filterOpts.status = [...activeFilters.edgeStatuses].join(",");
         }
         if (
-          filters.confidences.size > 0 &&
-          filters.confidences.size < ALL_CONFIDENCES.length
+          activeFilters.confidences.size > 0 &&
+          activeFilters.confidences.size < ALL_CONFIDENCES.length
         ) {
-          filterOpts.confidence = [...filters.confidences].join(",");
+          filterOpts.confidence = [...activeFilters.confidences].join(",");
         }
 
         const neighborData = await queryClient.fetchQuery(
@@ -143,13 +158,13 @@ export function useExpandNode(
         // so we must filter links that don't match active filters before merging.
         const filteredLinks = addition.links.filter((link) => {
           const statusOk =
-            filters.edgeStatuses.size === 0 ||
-            filters.edgeStatuses.size === ALL_EDGE_STATUSES.length ||
-            filters.edgeStatuses.has(link.status);
+            activeFilters.edgeStatuses.size === 0 ||
+            activeFilters.edgeStatuses.size === ALL_EDGE_STATUSES.length ||
+            activeFilters.edgeStatuses.has(link.status);
           const confOk =
-            filters.confidences.size === 0 ||
-            filters.confidences.size === ALL_CONFIDENCES.length ||
-            filters.confidences.has(link.confidence);
+            activeFilters.confidences.size === 0 ||
+            activeFilters.confidences.size === ALL_CONFIDENCES.length ||
+            activeFilters.confidences.has(link.confidence);
           return statusOk && confOk;
         });
         const reachableNodeIds = new Set<string>();
@@ -173,17 +188,25 @@ export function useExpandNode(
           }
           return merged;
         });
-        setExpandedIds((prev) => new Set([...prev, nodeId]));
+        setExpandedIds((prev) => {
+          const next = new Set([...prev, nodeId]);
+          expandedIdsRef.current = next;
+          return next;
+        });
       } catch {
         toast.error("Failed to expand node");
       } finally {
         setIsExpanding(false);
       }
     },
-    [expandedIds, queryClient, setGraphData, filters],
+    [expandedIdsRef, queryClient, setGraphData],
   );
 
-  const resetExpanded = useCallback(() => setExpandedIds(new Set()), []);
+  const resetExpanded = useCallback(() => {
+    const next = new Set<string>();
+    expandedIdsRef.current = next;
+    setExpandedIds(next);
+  }, [expandedIdsRef]);
 
   return {
     expand,

@@ -1,3 +1,5 @@
+import type { components } from "@archlens/api-client";
+
 // ─── Auth ────────────────────────────────────────────────────────────────────
 
 export interface TokenResponse {
@@ -48,12 +50,7 @@ export interface AuthMeResponse {
 
 // ─── Settings ────────────────────────────────────────────────────────────────
 
-export interface BitbucketConfigRead {
-  base_url: string;
-  username: string;
-  verify_ssl: boolean;
-  pat_masked: string;
-}
+export type BitbucketConfigRead = components["schemas"]["BitbucketConfigRead"];
 
 export interface BitbucketConfigCreate {
   base_url: string;
@@ -62,19 +59,11 @@ export interface BitbucketConfigCreate {
   pat: string;
 }
 
-export interface BitbucketConfigUpdate {
-  base_url: string;
-  username: string;
-  verify_ssl?: boolean;
-  pat?: string;
-}
+export type BitbucketConfigUpdate =
+  components["schemas"]["BitbucketConfigUpdate"];
 
-export interface BitbucketTestRequest {
-  base_url: string;
-  username: string;
-  pat: string;
-  verify_ssl?: boolean;
-}
+export type BitbucketTestRequest =
+  components["schemas"]["BitbucketTestRequest"];
 
 export interface BitbucketTestResponse {
   success: boolean;
@@ -150,18 +139,9 @@ export interface RepoRef {
   slug: string;
 }
 
-export interface ScanOptions {
-  include_ai_summary?: boolean;
-  max_parallel_repos?: number;
-}
+export type ScanOptions = components["schemas"]["ScanOptions"];
 
-export interface ScanCreateRequest {
-  name?: string;
-  project_keys?: string[];
-  repos?: RepoRef[];
-  branch?: string;
-  options?: ScanOptions;
-}
+export type ScanCreateRequest = components["schemas"]["ScanCreateRequest"];
 
 export interface RetryRequest {
   mode: "failed_only";

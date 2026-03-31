@@ -16,7 +16,7 @@ export const edgeDetailOptions = (edgeId: string) =>
         params: { path: { edge_id: edgeId } },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

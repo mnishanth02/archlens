@@ -1,23 +1,24 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { paths } from "@archlens/api-client";
 import { client } from "@/lib/api-client";
 import { ApiError } from "@/lib/api-error";
 import { toast } from "sonner";
 import { settingsKeys } from "./queries";
-import type {
-  BitbucketConfigUpdate,
-  BitbucketTestRequest,
-} from "@/types";
+
+type SaveSettingsBody =
+  paths["/api/v1/settings/bitbucket"]["put"]["requestBody"]["content"]["application/json"];
+type TestConnectionBody =
+  paths["/api/v1/settings/bitbucket/test"]["post"]["requestBody"]["content"]["application/json"];
 
 export function useSaveSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: BitbucketConfigUpdate) => {
+    mutationFn: async (data: SaveSettingsBody) => {
       const { data: result, error, response } = await client.PUT("/api/v1/settings/bitbucket", {
-        // cast needed: verify_ssl is optional in @/types but required in generated schema
-        body: data as never,
+        body: data,
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return result;
     },
@@ -35,13 +36,12 @@ export function useSaveSettings() {
 
 export function useTestConnection() {
   return useMutation({
-    mutationFn: async (data: BitbucketTestRequest) => {
+    mutationFn: async (data: TestConnectionBody) => {
       const { data: result, error, response } = await client.POST("/api/v1/settings/bitbucket/test", {
-        // cast needed: verify_ssl is optional in @/types but required in generated schema
-        body: data as never,
+        body: data,
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return result;
     },

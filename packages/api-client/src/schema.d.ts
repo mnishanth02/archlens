@@ -388,7 +388,7 @@ export interface components {
              * Token Type
              * @default bearer
              */
-            token_type: string;
+            token_type?: string;
         };
         /** BitbucketConfigRead */
         BitbucketConfigRead: {
@@ -403,7 +403,7 @@ export interface components {
              * Verify Ssl
              * @default true
              */
-            verify_ssl: boolean;
+            verify_ssl?: boolean;
             /** Pat Masked */
             pat_masked: string;
         };
@@ -420,7 +420,7 @@ export interface components {
              * Verify Ssl
              * @default true
              */
-            verify_ssl: boolean;
+            verify_ssl?: boolean;
             /** Pat */
             pat?: string | null;
         };
@@ -439,7 +439,7 @@ export interface components {
              * Verify Ssl
              * @default true
              */
-            verify_ssl: boolean;
+            verify_ssl?: boolean;
         };
         /** BitbucketTestResponse */
         BitbucketTestResponse: {
@@ -480,7 +480,7 @@ export interface components {
              * Evidence Count
              * @default 0
              */
-            evidence_count: number;
+            evidence_count?: number;
             /** Evidence Preview */
             evidence_preview?: {
                 [key: string]: unknown;
@@ -547,7 +547,7 @@ export interface components {
              * Evidence Count
              * @default 0
              */
-            evidence_count: number;
+            evidence_count?: number;
             /** Evidence Preview */
             evidence_preview?: {
                 [key: string]: unknown;
@@ -776,7 +776,7 @@ export interface components {
              * @default failed_only
              * @constant
              */
-            mode: "failed_only";
+            mode?: "failed_only";
         };
         /** ScanCreateRequest */
         ScanCreateRequest: {
@@ -831,12 +831,12 @@ export interface components {
              * Include Ai Summary
              * @default false
              */
-            include_ai_summary: boolean;
+            include_ai_summary?: boolean;
             /**
              * Max Parallel Repos
              * @default 4
              */
-            max_parallel_repos: number;
+            max_parallel_repos?: number;
         };
         /** ScanRepoStatusItem */
         ScanRepoStatusItem: {
@@ -902,12 +902,12 @@ export interface components {
              * Truncated
              * @default false
              */
-            truncated: boolean;
+            truncated?: boolean;
             /**
              * Total Nodes Matched
              * @default 0
              */
-            total_nodes_matched: number;
+            total_nodes_matched?: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1685,6 +1685,8 @@ export interface operations {
                 depth?: number;
                 node_types?: string | null;
                 edge_types?: string | null;
+                /** @description Maximum nodes in export */
+                max_nodes?: number;
             };
             header?: never;
             path?: never;

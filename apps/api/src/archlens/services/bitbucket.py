@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
+import os
 import re
+import socket
 import ssl
+import stat
+import tempfile
 from asyncio.subprocess import PIPE
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -33,6 +38,29 @@ BITBUCKET_CONFIG_KEY = "bitbucket_config"
 SCAN_SCHEDULE_KEY = "scan_schedule"
 
 
+def _validate_url_not_private(url: str) -> None:
+    """Reject URLs pointing to private/internal IP ranges to prevent SSRF."""
+    if get_settings().allow_private_urls:
+        return
+
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+    if not hostname:
+        raise ValueError(f"Invalid URL: {url}")
+
+    if hostname in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        raise ValueError(f"URL points to localhost: {url}")
+
+    try:
+        addr_infos = socket.getaddrinfo(hostname, None)
+        for _, _, _, _, sockaddr in addr_infos:
+            ip = ipaddress.ip_address(sockaddr[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError(f"URL resolves to private/reserved address {ip}: {url}")
+    except socket.gaierror:
+        pass  # DNS resolution failed, allow (might be internal DNS)
+
+
 class BitbucketDCConnector(SCMConnector):
     def __init__(
         self,
@@ -51,6 +79,8 @@ class BitbucketDCConnector(SCMConnector):
             raise SCMConfigurationError("Bitbucket username is required")
         if not normalized_pat:
             raise SCMConfigurationError("Bitbucket PAT is required")
+
+        _validate_url_not_private(normalized_base_url)
 
         self._base_url = normalized_base_url
         self._username = normalized_username
@@ -136,19 +166,38 @@ class BitbucketDCConnector(SCMConnector):
         if effective_branch is not None:
             command.extend(["--branch", effective_branch])
 
-        command.extend(
-            [
-                self._build_clone_url(normalized_project_key, normalized_repo_slug),
-                str(destination),
-            ]
-        )
+        clone_url = self._build_clone_url(normalized_project_key, normalized_repo_slug)
+        command.extend([clone_url, str(destination)])
 
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=PIPE,
-            stderr=PIPE,
-        )
-        stdout, stderr = await process.communicate()
+        askpass_path: str | None = None
+        try:
+            askpass_fd, askpass_path = tempfile.mkstemp(
+                suffix=".bat" if os.name == "nt" else ".sh",
+            )
+            with os.fdopen(askpass_fd, "w") as askpass_file:
+                if os.name == "nt":
+                    askpass_file.write(f"@echo {self._pat}\n")
+                else:
+                    askpass_file.write(f"#!/bin/sh\necho '{self._pat}'\n")
+
+            if os.name != "nt":
+                os.chmod(askpass_path, stat.S_IRWXU)
+
+            env = {**os.environ, "GIT_ASKPASS": askpass_path, "GIT_TERMINAL_PROMPT": "0"}
+
+            process = await asyncio.create_subprocess_exec(
+                *command,
+                stdout=PIPE,
+                stderr=PIPE,
+                env=env,
+            )
+            stdout, stderr = await process.communicate()
+        finally:
+            if askpass_path is not None:
+                try:
+                    os.unlink(askpass_path)
+                except OSError:
+                    pass
 
         if process.returncode == 0:
             return
@@ -316,9 +365,7 @@ class BitbucketDCConnector(SCMConnector):
 
     def _build_clone_url(self, project_key: str, repo_slug: str) -> str:
         parts = urlsplit(self._base_url)
-        netloc = (
-            f"{quote(self._username, safe='')}:{quote(self._pat, safe='')}@{parts.netloc}"
-        )
+        netloc = f"{quote(self._username, safe='')}@{parts.netloc}"
         path_prefix = parts.path.rstrip("/")
         clone_path = (
             f"{path_prefix}/scm/{quote(project_key, safe='')}/{quote(repo_slug, safe='')}.git"
@@ -397,6 +444,7 @@ async def save_bitbucket_config(
         raise SCMConfigurationError("Stored Bitbucket settings are invalid")
 
     normalized_base_url = base_url.strip().rstrip("/")
+    _validate_url_not_private(normalized_base_url)
     normalized_username = username.strip()
     raw_pat = pat.strip() if pat is not None else None
     if raw_pat == "":
@@ -467,6 +515,7 @@ async def bootstrap_bitbucket_settings(session: AsyncSession) -> None:
     should_commit = False
 
     if has_complete_bitbucket_setting:
+        assert base_url is not None and username is not None and pat is not None
         session.add(
             AppSetting(
                 key=BITBUCKET_CONFIG_KEY,

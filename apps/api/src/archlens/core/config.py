@@ -41,13 +41,15 @@ class Settings(BaseSettings):
     bitbucket_pat: SecretStr | None = None
     bitbucket_verify_ssl: bool = True
 
+    allow_private_urls: bool = False
+
     scan_schedule_cron: str | None = None
 
     worker_heartbeat_interval_sec: int = Field(default=60, ge=1)
     ready_heartbeat_ttl_sec: int = Field(default=90, ge=1)
     copilot_enabled: bool = False
 
-    cors_allow_origins: list[str] = Field(default=["*"])
+    cors_allow_origins: list[str] = Field(default=[])
 
     @field_validator("app_token")
     @classmethod
@@ -61,11 +63,23 @@ class Settings(BaseSettings):
 
     @field_validator("settings_encryption_key")
     @classmethod
-    def validate_fernet_key(cls, value: SecretStr) -> SecretStr:
+    def validate_encryption_key(cls, value: SecretStr) -> SecretStr:
+        known_example = "txIn4GHQRIhKtLXMn9cY27zaliE9Ly76qaR21MHzBNM="
+        raw_value = value.get_secret_value().strip()
+        if raw_value == known_example:
+            command = (
+                "python -c 'from cryptography.fernet import Fernet; "
+                "print(Fernet.generate_key().decode())'"
+            )
+            raise ValueError(
+                "Default encryption key detected. Generate a new one with: "
+                f"{command}"
+            )
+
         from cryptography.fernet import Fernet
 
         try:
-            Fernet(value.get_secret_value())
+            Fernet(raw_value)
         except Exception as exc:
             raise ValueError(f"Invalid Fernet key: {exc}") from exc
         return value

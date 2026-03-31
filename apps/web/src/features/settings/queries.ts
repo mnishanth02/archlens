@@ -13,9 +13,11 @@ export const bitbucketConfigQuery = () =>
     queryFn: async () => {
       const result = await client.GET("/api/v1/settings/bitbucket");
       if (!result.response.ok) {
-        const err = result.error as { detail?: string } | undefined;
-        const detail = err?.detail ?? result.response.statusText;
-        throw new ApiError(result.response.status, detail, result.error);
+        throw new ApiError(
+          result.response.status,
+          result.error ?? result.response.statusText,
+          result.error,
+        );
       }
       return result.data!;
     },

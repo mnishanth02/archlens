@@ -18,7 +18,7 @@ export const nodeDetailOptions = (nodeId: string) =>
         params: { path: { node_id: nodeId } },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },
@@ -44,7 +44,7 @@ export const nodeNeighborsOptions = (
         },
       });
       if (error) {
-        throw new ApiError(response.status, (error as { detail?: string })?.detail ?? response.statusText, error);
+        throw new ApiError(response.status, error, error);
       }
       return data;
     },

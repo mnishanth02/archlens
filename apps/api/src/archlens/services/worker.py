@@ -35,10 +35,13 @@ try:
         RepoAnalysisContext,
         analyze_repo,
     )
-except ImportError:
+except ImportError as exc:
     analyze_repo = None  # type: ignore
     RepoAnalysisContext = None  # type: ignore
     AnalysisResult = None  # type: ignore
+    analysis_pipeline_import_error: ImportError | None = exc
+else:
+    analysis_pipeline_import_error = None
 
 logger = get_logger(__name__)
 
@@ -239,15 +242,26 @@ async def process_repo(
 
     async def _update_scan_counters(succeeded: bool) -> None:
         async with SessionLocal() as db:
-            s = await db.get(ScanJob, scan.id)
-            if s is None:
-                return
             if succeeded:
-                s.scanned += 1
+                stmt = (
+                    update(ScanJob)
+                    .where(ScanJob.id == scan.id)
+                    .values(updated_at=datetime.now(UTC), scanned=ScanJob.scanned + 1)
+                )
             else:
-                s.failed += 1
-            s.updated_at = datetime.now(UTC)
+                stmt = (
+                    update(ScanJob)
+                    .where(ScanJob.id == scan.id)
+                    .values(updated_at=datetime.now(UTC), failed=ScanJob.failed + 1)
+                )
+
+            await db.execute(stmt)
             await db.commit()
+
+        if succeeded:
+            scan.scanned += 1
+            return
+        scan.failed += 1
 
     try:
         # ── cloning ──────────────────────────────────────────────────────────
@@ -301,11 +315,15 @@ async def process_repo(
                         warnings=result.warnings,
                     )
         else:
-            logger.warning(
+            logger.error(
                 "analysis_pipeline_unavailable",
                 scan_id=scan.id,
                 repo_slug=repo.repo_slug,
+                error=str(analysis_pipeline_import_error)
+                if analysis_pipeline_import_error is not None
+                else None,
             )
+            raise RuntimeError("analysis_pipeline_unavailable")
 
         # ── succeeded ────────────────────────────────────────────────────────
         await _update_repo_status("succeeded", completed_at=datetime.now(UTC))

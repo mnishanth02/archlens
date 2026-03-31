@@ -69,7 +69,7 @@ export function BitbucketConfigForm({
         base_url: config.base_url,
         username: config.username,
         pat: "",
-        verify_ssl: config.verify_ssl,
+        verify_ssl: config.verify_ssl ?? true,
       });
     }
   }, [config, form]);

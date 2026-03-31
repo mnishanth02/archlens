@@ -72,3 +72,13 @@ class TestOpenAPISchema:
         props = subgraph.get("properties", {})
         assert "truncated" in props
         assert "total_nodes_matched" in props
+
+    def test_export_graph_max_nodes_parameter(self, app: FastAPI):
+        """Verify graph export exposes a larger max_nodes query parameter."""
+        schema = app.openapi()
+        parameters = schema["paths"]["/api/v1/export/graph"]["get"]["parameters"]
+        max_nodes_param = next(param for param in parameters if param["name"] == "max_nodes")
+
+        assert max_nodes_param["schema"]["default"] == 10000
+        assert max_nodes_param["schema"]["minimum"] == 1
+        assert max_nodes_param["schema"]["maximum"] == 50000
