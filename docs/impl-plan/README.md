@@ -196,3 +196,63 @@ Each section was drafted by a different AI model and cross-reviewed by all three
 - **Stream C** (Claude Opus 4.6): CI drift detection, contract testing, cross-platform scripting
 - **Stream D** (Claude Sonnet 4.6): Performance optimization, schema evolution, export validation
 - **Review**: Cross-model validation by GPT-5.4 + Sonnet 4.6 + Opus 4.6 caught 35 issues (8 critical, 15 important, 12 minor)
+
+---
+
+# ArchLens Phase 4 — Implementation Plan
+
+> **Phase**: 4 (Production Readiness)
+> **Goal**: Harden observability, security, CI, and documentation to make ArchLens deployable, operable, and handoff-ready
+> **Source of Truth**: [`docs/development-plan.md`](../development-plan.md) §5, §10–§14
+
+---
+
+## Plan Documents
+
+| Document | Model Used | Scope |
+|---|---|---|
+| [`phase-4-overview.md`](./phase-4-overview.md) | Multi-model synthesis | Master plan: codebase audit, entry/exit criteria, work streams, file ownership, risk classification, validation checklist |
+| [`phase-4-stream-a-observability.md`](./phase-4-stream-a-observability.md) | GPT-5.4 | Stream A: Global exception handler, error envelope standardization, scan logging, frontend error boundary |
+| [`phase-4-stream-b-security.md`](./phase-4-stream-b-security.md) | Claude Sonnet 4.6 | Stream B: Security controls test suite — encryption, startup guards, SSRF, secret scrubbing, auth validation |
+| [`phase-4-stream-c-ci-testing.md`](./phase-4-stream-c-ci-testing.md) | Claude Opus 4.6 | Stream C: Coverage enforcement, golden repo fixtures, integration tests, CI smoke test, code splitting |
+| [`phase-4-stream-d-docs-runbooks.md`](./phase-4-stream-d-docs-runbooks.md) | Claude Sonnet 4.6 | Stream D: Production compose, deployment guide, backup/restore, operational runbook, smoke test checklist |
+| [`phase-4-errata.md`](./phase-4-errata.md) | Multi-model review | 25 issues found by GPT-5.4 + Sonnet 4.6 + Opus 4.6 cross-review — **must be applied during implementation** |
+
+## How to Use This Plan
+
+1. **Read the overview** (`phase-4-overview.md`) to understand the codebase audit, work streams, and file ownership
+2. **Read the errata first** — all stream implementations must incorporate the 25 fixes in `phase-4-errata.md`
+3. **Apply critical errata before starting** — E1–E8 resolve endpoint mismatches, SQL errors, CI risks, and file conflicts
+4. **Dispatch parallel AI agents** following the 4 work streams:
+   - **Stream A**: Observability & health (`phase-4-stream-a-observability.md`)
+   - **Stream B**: Security validation tests (`phase-4-stream-b-security.md`)
+   - **Stream C**: CI hardening & testing (`phase-4-stream-c-ci-testing.md`)
+   - **Stream D**: Documentation & runbooks (`phase-4-stream-d-docs-runbooks.md`)
+5. **Validate exit criteria** from the overview document before declaring Phase 4 complete
+
+## Key Design Decisions
+
+- **No new runtime dependencies**: All work uses existing libraries (structlog, pytest-cov, vitest v8 coverage)
+- **Test-only changes in Stream B**: Security validation adds tests, not source code changes
+- **Coverage ratchet**: Measure baseline first, set thresholds at current + 5%, increase as tests are added
+- **Practical documentation**: Target audience is a new developer or AI agent — not security auditors
+
+## Exit Criteria (from Development Plan §5)
+
+- [ ] Success criteria in §14 are met or explicitly assessed
+- [ ] Compose deployment is reproducible (`git clone` → `.env` → `docker compose up` → healthy)
+- [ ] Docs are complete enough for handoff to a new developer or AI agent
+- [ ] All error responses include `request_id` and conform to error envelope
+- [ ] Coverage thresholds enforced and passing in CI
+- [ ] All 9 golden repo tests pass with real fixture files
+- [ ] Smoke test checklist executed and signed off
+- [ ] Backup/restore procedure tested
+
+## Multi-Model Validation
+
+Each section was drafted by a different AI model and cross-reviewed by all three:
+- **Stream A** (GPT-5.4): Observability hardening, error handling, frontend error boundary
+- **Stream B** (Claude Sonnet 4.6): Security test suite, controls validation, encryption testing
+- **Stream C** (Claude Opus 4.6): CI pipeline, coverage enforcement, golden fixtures, integration tests
+- **Stream D** (Claude Sonnet 4.6): Production deployment, backup/restore, runbooks, smoke checklist
+- **Review**: Cross-model validation by GPT-5.4 + Sonnet 4.6 + Opus 4.6 caught 25 issues (8 critical, 10 important, 7 minor)
