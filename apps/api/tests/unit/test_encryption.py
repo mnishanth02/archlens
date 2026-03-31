@@ -9,14 +9,13 @@ Patch target: "archlens.services.bitbucket.get_settings"
 """
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from cryptography.fernet import Fernet
 
 from archlens.services.bitbucket import _decrypt_pat, _encrypt_pat, mask_pat
 from archlens.services.scm import SCMConfigurationError
-
 
 # ---------------------------------------------------------------------------
 # Mock helper

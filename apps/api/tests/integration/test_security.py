@@ -17,7 +17,6 @@ is redundant but harmless — added to TestAuthEnforcement as specified.
 """
 from __future__ import annotations
 
-import ipaddress
 import socket
 import types
 from datetime import UTC, datetime
@@ -28,7 +27,6 @@ import pytest
 
 from archlens.core.db import get_db
 from archlens.services.bitbucket import BitbucketDCConnector, _validate_url_not_private
-from archlens.services.scm import SCMConfigurationError
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -351,7 +349,9 @@ class TestGitLogSanitization:
     def test_url_credential_redacted(self, connector: BitbucketDCConnector) -> None:
         """Credentials in ://user:password@host format must be scrubbed."""
         raw_message = (
-            "fatal: repository 'http://someuser:somepassword@bitbucket.example.com/scm/proj/repo.git' not found"
+            "fatal: repository"
+            " 'http://someuser:somepassword@bitbucket.example.com/scm/proj/repo.git'"
+            " not found"
         )
         result = connector._sanitize_git_output(raw_message)
         assert "somepassword" not in result

@@ -16,7 +16,6 @@ from pydantic import ValidationError
 
 from archlens.core.config import Settings, get_settings
 
-
 # ---------------------------------------------------------------------------
 # Cache management
 # ---------------------------------------------------------------------------
