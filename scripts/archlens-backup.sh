@@ -22,6 +22,17 @@ BACKUP_FILE="${BACKUP_DIR}/archlens_${TIMESTAMP}.dump"
 
 mkdir -p "$BACKUP_DIR"
 
+# Clean up the (possibly empty/partial) backup file on any error
+cleanup() {
+  local exit_code=$?
+  if [ $exit_code -ne 0 ] && [ -f "$BACKUP_FILE" ]; then
+    echo "ERROR: Backup failed (exit $exit_code). Removing incomplete file: $BACKUP_FILE"
+    rm -f "$BACKUP_FILE"
+  fi
+  exit $exit_code
+}
+trap cleanup EXIT
+
 echo "→ Starting backup: $BACKUP_FILE"
 
 docker compose exec -T db pg_dump \

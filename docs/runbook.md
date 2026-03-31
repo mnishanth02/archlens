@@ -21,7 +21,7 @@ The `/api/v1/health/ready` endpoint reports the worker as unhealthy or `stale`.
 
 ### Symptoms
 
-- `GET /api/v1/health/ready` returns `{"worker": {"status": "stale", ...}}` or `"offline"`.
+- `GET /api/v1/health/ready` returns `{"status": "degraded", "checks": {"worker": {"status": "stale", ...}}}` or `"missing"`.
 - The UI shows a warning banner about the worker being unavailable.
 - New scans queue but never start running.
 
@@ -33,7 +33,9 @@ The `/api/v1/health/ready` endpoint reports the worker as unhealthy or `stale`.
 curl -s http://localhost:8000/api/v1/health/ready | jq .
 ```
 
-Expected healthy response includes `"worker": {"status": "alive", ...}`.
+Healthy response: `{"status": "ok", "checks": {"database": "ok", "worker": {"status": "ok", ...}}}`.
+
+Degraded responses: `checks.worker.status` will be `"stale"` (heartbeat too old) or `"missing"` (no heartbeat row found).
 
 **Check the heartbeat timestamp directly in the database:**
 

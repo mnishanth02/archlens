@@ -28,7 +28,7 @@ TOKEN=$(curl -s -X POST "${BASE_URL}/api/v1/auth/token" \
 echo "TOKEN=${TOKEN}"
 ```
 
-**Expected**: `TOKEN` is a non-empty JWT string.
+**Expected**: `TOKEN` is a non-empty bearer token string (the API echoes back the provided app token as the `access_token`).
 
 ---
 
@@ -70,15 +70,23 @@ curl -s "${BASE_URL}/api/v1/health/ready" | jq .
 
 ```json
 {
-  "db": {"status": "ok"},
-  "worker": {"status": "alive", "observed_at": "<ISO-timestamp>", "stale_after_seconds": 90}
+  "status": "ok",
+  "checks": {
+    "database": "ok",
+    "worker": {
+      "status": "ok",
+      "observed_at": "<ISO-timestamp>",
+      "stale_after_seconds": 90
+    }
+  }
 }
 ```
 
-**Pass criteria**: HTTP 200, `db.status == "ok"`, `worker.status == "alive"`.
+**Pass criteria**: HTTP 200, `status == "ok"`, `checks.database == "ok"`, `checks.worker.status == "ok"`.
 
 > **Note**: On first deployment the worker may take up to 90 seconds to post its first heartbeat.
-> Wait and retry if `worker.status` is `"offline"` immediately after startup.
+> If `status == "degraded"` and `checks.worker.status` is `"missing"` or `"stale"` immediately
+> after startup, wait and retry.
 
 ---
 
@@ -446,33 +454,34 @@ RETRY_SCAN_ID="<SCAN_ID_WITH_FAILURES>"
 **Step 2 — Trigger a retry (failed repos only):**
 
 ```bash
-curl -s -X POST "${BASE_URL}/api/v1/scans/${RETRY_SCAN_ID}/retry" \
+RETRY_RESP=$(curl -s -X POST "${BASE_URL}/api/v1/scans/${RETRY_SCAN_ID}/retry" \
   -H "Authorization: Bearer ${TOKEN}" \
   -H 'Content-Type: application/json' \
-  -d '{"mode": "failed_only"}' | jq .
+  -d '{"mode": "failed_only"}')
+
+echo "$RETRY_RESP" | jq .
+# The retry returns the SAME scan ID (not a new one)
+RETRY_ID=$(echo "$RETRY_RESP" | jq -r .id)
+echo "RETRY_ID=${RETRY_ID}"
 ```
 
 **Expected response** (`200 OK`):
 
 ```json
 {
-  "id": "<NEW_OR_SAME_SCAN_ID>",
+  "id": "<SAME_SCAN_ID>",
   "status": "queued",
   "trigger_type": "retry",
   "total_repos": <N>,
-  "scanned": 0,
-  "failed": 0
+  "scanned": <unchanged — previously scanned repos stay counted>,
+  "failed": <count of repos that have reached the retry limit of 3>
 }
 ```
 
-**Step 3 — Poll for completion:**
+**Step 3 — Poll for completion using the ID from Step 2:**
 
 ```bash
-RETRY_ID=$(curl -s -X POST "${BASE_URL}/api/v1/scans/${RETRY_SCAN_ID}/retry" \
-  -H "Authorization: Bearer ${TOKEN}" \
-  -H 'Content-Type: application/json' \
-  -d '{"mode": "failed_only"}' | jq -r .id)
-
+# Use RETRY_ID captured from Step 2 (do NOT call retry again)
 while true; do
   STATUS=$(curl -s "${BASE_URL}/api/v1/scans/${RETRY_ID}" \
     -H "Authorization: Bearer ${TOKEN}" | jq -r .status)
