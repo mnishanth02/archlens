@@ -54,3 +54,16 @@ class TestGlobalErrorEnvelopes:
         assert response.status_code == 429
         assert response.headers["Retry-After"] == "30"
         assert response.json()["error"]["message"] == "Rate limited"
+
+    async def test_unknown_route_is_wrapped_with_error_envelope(self, client: AsyncClient):
+        request_id = "req-missing-route"
+        response = await client.get(
+            "/api/v1/does-not-exist",
+            headers={"X-Request-ID": request_id},
+        )
+
+        assert response.status_code == 404
+        body = response.json()
+        assert body["error"]["code"] == "HTTP_ERROR"
+        assert body["error"]["message"] == "Not Found"
+        assert body["error"]["request_id"] == request_id

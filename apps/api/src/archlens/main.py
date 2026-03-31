@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 
 from archlens.api.routes.bitbucket import router as bitbucket_router
@@ -97,7 +98,7 @@ def create_app() -> FastAPI:
         )
 
     def _normalize_http_exception(
-        exc: HTTPException,
+        exc: HTTPException | StarletteHTTPException,
     ) -> tuple[str, str, dict[str, Any]]:
         detail = exc.detail
         default_code = (
@@ -131,7 +132,11 @@ def create_app() -> FastAPI:
         return default_code, "Request failed", {"detail": detail} if detail is not None else {}
 
     @app.exception_handler(HTTPException)
-    async def handle_http_exception(_: Request, exc: HTTPException) -> JSONResponse:
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        _: Request,
+        exc: HTTPException | StarletteHTTPException,
+    ) -> JSONResponse:
         code, message, details = _normalize_http_exception(exc)
         return _error_envelope(exc.status_code, code, message, details, exc.headers)
 
