@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
 
 AUTH_HEADERS = {"Authorization": "Bearer test-token-for-pytest-only-not-for-production"}
@@ -38,3 +39,18 @@ class TestGlobalErrorEnvelopes:
         assert body["error"]["request_id"] == request_id
         assert "errors" in body["error"]["details"]
         assert body["error"]["details"]["errors"]
+
+    async def test_http_exception_preserves_headers(self, app, client: AsyncClient):
+        @app.get("/api/v1/test-http-header")
+        async def test_http_header_route() -> None:
+            raise HTTPException(
+                status_code=429,
+                detail="Rate limited",
+                headers={"Retry-After": "30"},
+            )
+
+        response = await client.get("/api/v1/test-http-header")
+
+        assert response.status_code == 429
+        assert response.headers["Retry-After"] == "30"
+        assert response.json()["error"]["message"] == "Rate limited"

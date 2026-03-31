@@ -87,8 +87,8 @@ class TestAuthEnforcement:
     async def test_valid_token_accepted(self, client: object, app: object) -> None:
         """The correct bearer token must NOT return 401.
 
-        DB is mocked to avoid a real connection; session.get returns None so the
-        route returns 404 (no config found).  The key assertion is != 401.
+        DB is mocked to return None (no config saved), so the route returns 404.
+        The exact 404 proves authentication succeeded and the route ran to completion.
         """
         app.dependency_overrides[get_db] = _make_async_db_override()  # type: ignore[attr-defined]
         try:
@@ -97,20 +97,29 @@ class TestAuthEnforcement:
             )
         finally:
             app.dependency_overrides.clear()  # type: ignore[attr-defined]
-        assert response.status_code != 401
+        # 404 = auth passed, route ran, no config found — confirms valid token accepted
+        assert response.status_code == 404
 
     async def test_auth_uses_constant_time_comparison(self, client: object) -> None:
         """A same-length but byte-different token must return 401.
 
-        E25 errata: behavioural proof that the constant-time comparison code
-        path is exercised — a character-different token of equal length is
-        still rejected, confirming hmac.compare_digest is in use.
+        E25 errata: spy on hmac.compare_digest to prove the constant-time
+        comparison code path is exercised (not a simple == check).
         """
-        response = await client.get(  # type: ignore[attr-defined]
-            SETTINGS_ENDPOINT,
-            headers={"Authorization": f"Bearer {_SAME_LEN_WRONG_TOKEN}"},
-        )
+        import hmac as _hmac
+
+        with patch(
+            "archlens.core.security.hmac.compare_digest",
+            wraps=_hmac.compare_digest,
+        ) as mock_digest:
+            response = await client.get(  # type: ignore[attr-defined]
+                SETTINGS_ENDPOINT,
+                headers={"Authorization": f"Bearer {_SAME_LEN_WRONG_TOKEN}"},
+            )
+
         assert response.status_code == 401
+        # Verify constant-time primitive was invoked (not a plain string comparison)
+        mock_digest.assert_called_once()
 
     async def test_curated_by_comes_from_token_not_body(
         self, client: object, app: object
@@ -147,7 +156,7 @@ class TestAuthEnforcement:
             with patch(
                 "archlens.services.graph.curate_edge",
                 new=AsyncMock(return_value=mock_edge),
-            ):
+            ) as mock_curate:
                 response = await client.patch(  # type: ignore[attr-defined]
                     "/api/v1/edges/edge-e9-test",
                     json={
@@ -161,9 +170,15 @@ class TestAuthEnforcement:
 
         assert response.status_code == 200
         data = response.json()
-        assert data.get("curated_by") == "mvp-admin", (
-            "curated_by must come from the bearer token, not from the request body"
+
+        # Verify the service was called with curated_by from the token, not the body
+        _, call_kwargs = mock_curate.call_args
+        assert call_kwargs.get("curated_by") == "mvp-admin", (
+            "Route must pass token subject as curated_by, not the request body value"
         )
+
+        # Verify the response also reflects the token subject
+        assert data.get("curated_by") == "mvp-admin"
         assert data.get("curated_by") != "attacker-injected-value"
 
 
@@ -388,7 +403,10 @@ class TestDataHandling:
 
         positional_args = list(mock_exec.call_args.args)
         assert "--depth" in positional_args
-        assert "1" in positional_args
+        depth_idx = positional_args.index("--depth")
+        assert positional_args[depth_idx + 1] == "1", (
+            "git clone must use --depth 1 for shallow clones (not some other depth)"
+        )
 
 
 # ---------------------------------------------------------------------------

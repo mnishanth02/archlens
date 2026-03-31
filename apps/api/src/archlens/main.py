@@ -6,7 +6,7 @@ Uses the modern lifespan API and app factory pattern for testability.
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -81,6 +81,7 @@ def create_app() -> FastAPI:
         code: str,
         message: str,
         details: dict[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> JSONResponse:
         return JSONResponse(
             status_code=status_code,
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
                     "request_id": request_id_context.get(),
                 }
             },
+            headers=dict(headers) if headers else None,
         )
 
     def _normalize_http_exception(
@@ -131,7 +133,7 @@ def create_app() -> FastAPI:
     @app.exception_handler(HTTPException)
     async def handle_http_exception(_: Request, exc: HTTPException) -> JSONResponse:
         code, message, details = _normalize_http_exception(exc)
-        return _error_envelope(exc.status_code, code, message, details)
+        return _error_envelope(exc.status_code, code, message, details, exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_exception(

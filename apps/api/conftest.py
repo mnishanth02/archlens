@@ -17,11 +17,26 @@ _real_create_model_field = _fu.create_model_field
 
 
 def _safe_create_model_field(*args: object, **kwargs: object) -> object:
-    """Return None instead of raising FastAPIError for unsupported response types."""
+    """Return None instead of raising FastAPIError for streaming union return types.
+
+    Only suppresses errors when the offending type is a Union whose members are
+    all Starlette Response subclasses (e.g. StreamingResponse | JSONResponse).
+    All other FastAPIErrors are re-raised so real schema regressions surface.
+    """
     try:
         return _real_create_model_field(*args, **kwargs)  # type: ignore[arg-type]
     except _FastAPIError:
-        return None
+        import starlette.responses as _sr
+
+        # Determine the type_ argument (positional or keyword)
+        type_ = kwargs.get("type_") or (args[1] if len(args) > 1 else None)
+        type_args = getattr(type_, "__args__", ()) or ()
+        is_response_union = type_args and all(
+            isinstance(t, type) and issubclass(t, _sr.Response) for t in type_args
+        )
+        if is_response_union:
+            return None  # safe to omit response model for streaming/response unions
+        raise  # not our known case — let the error surface
 
 
 # Patch both the source module and the imported reference in fastapi.routing.
