@@ -12,6 +12,7 @@ venv/
 htmlcov/
 .coverage
 .coverage.*
+coverage/
 dist/
 
 # === Node.js ===

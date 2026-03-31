@@ -1,4 +1,5 @@
 import { getToken } from "@/features/auth/tokenStore";
+import { apiBaseUrl } from "@/lib/env";
 
 export interface SSEHandlers {
   onEvent: (eventType: string, data: unknown) => void;
@@ -19,9 +20,7 @@ export function createScanSSE(
     if (stopped) return;
 
     const token = getToken();
-    const base =
-      import.meta.env.VITE_API_BASE_URL ?? window.location.origin;
-    const url = `${base}/api/v1/scans/${scanId}/events`;
+    const url = `${apiBaseUrl}/api/v1/scans/${scanId}/events`;
 
     try {
       const response = await fetch(url, {
@@ -51,7 +50,6 @@ export function createScanSSE(
       let currentEvent = "message";
       let currentData = "";
 
-      // eslint-disable-next-line no-constant-condition
       while (true) {
         const { done, value } = await reader.read();
         if (done || stopped) break;
@@ -91,11 +89,11 @@ export function createScanSSE(
     if (!stopped) {
       await new Promise((resolve) => setTimeout(resolve, reconnectDelay));
       reconnectDelay = Math.min(reconnectDelay * 2, MAX_DELAY);
-      connect();
+      void connect();
     }
   }
 
-  connect();
+  void connect();
 
   return () => {
     stopped = true;

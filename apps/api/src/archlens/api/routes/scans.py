@@ -6,12 +6,13 @@ from collections.abc import AsyncGenerator
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import status as http_status
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archlens.core.db import SessionLocal, get_db
-from archlens.core.logging import get_logger
+from archlens.core.logging import get_logger, request_id_context
 from archlens.core.security import get_current_user
 from archlens.db.models import ScanJob, ScanRepoStatus
 from archlens.schemas.scans import (
@@ -41,6 +42,26 @@ logger = get_logger(__name__)
 
 VALID_SCAN_STATUSES = {"queued", "running", "succeeded", "partial", "failed"}
 VALID_REPO_STATUSES = {"queued", "running", "succeeded", "failed"}
+
+
+def _error_response(
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "error": {
+                "code": code,
+                "message": message,
+                "details": details or {},
+                "request_id": request_id_context.get(),
+            }
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +199,7 @@ async def event_generator(
 @router.post(
     "",
     response_model=ScanDetail,
-    status_code=status.HTTP_201_CREATED,
+    status_code=http_status.HTTP_201_CREATED,
     tags=["scans"],
     operation_id="scans-create",
 )
@@ -186,20 +207,21 @@ async def create_scan(
     payload: ScanCreateRequest,
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> ScanDetail:
+) -> ScanDetail | JSONResponse:
     try:
         scan_job = await scanning_svc.create_scan(payload, db)
     except ConnectorNotConfiguredError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"error": {"code": "CONNECTOR_NOT_CONFIGURED", "message": str(exc)}},
-        ) from exc
+        return _error_response(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="CONNECTOR_NOT_CONFIGURED",
+            message=str(exc),
+        )
     except Exception as exc:
-        # Bitbucket API errors or no-repos-resolved
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={"error": {"code": "SCAN_CREATE_FAILED", "message": str(exc)}},
-        ) from exc
+        return _error_response(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code="SCAN_CREATE_FAILED",
+            message=str(exc),
+        )
     return ScanDetail.model_validate(scan_job)
 
 
@@ -215,11 +237,13 @@ async def list_scans(
     status: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> PaginatedScans:
+) -> PaginatedScans | JSONResponse:
     if status is not None and status not in VALID_SCAN_STATUSES:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "INVALID_FILTER", "message": "Invalid status value"},
+        return _error_response(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            code="INVALID_FILTER",
+            message="Invalid status value",
+            details={"field": "status"},
         )
     items, total = await scanning_svc.list_scans(page, page_size, status, db)
     return build_paginated_scans(items, page, page_size, total)
@@ -235,10 +259,14 @@ async def get_scan(
     scan_id: str,
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> ScanDetail:
+) -> ScanDetail | JSONResponse:
     scan = await scanning_svc.get_scan(scan_id, db)
     if scan is None:
-        raise HTTPException(status_code=404, detail={"error": {"code": "SCAN_NOT_FOUND"}})
+        return _error_response(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code="SCAN_NOT_FOUND",
+            message=f"Scan '{scan_id}' not found",
+        )
     return ScanDetail.model_validate(scan)
 
 
@@ -255,14 +283,20 @@ async def list_scan_repos(
     status: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> PaginatedRepoStatuses:
+) -> PaginatedRepoStatuses | JSONResponse:
     scan = await scanning_svc.get_scan(scan_id, db)
     if scan is None:
-        raise HTTPException(status_code=404, detail={"error": {"code": "SCAN_NOT_FOUND"}})
+        return _error_response(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code="SCAN_NOT_FOUND",
+            message=f"Scan '{scan_id}' not found",
+        )
     if status is not None and status not in VALID_REPO_STATUSES:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "INVALID_FILTER", "message": "Invalid status value"},
+        return _error_response(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            code="INVALID_FILTER",
+            message="Invalid status value",
+            details={"field": "status"},
         )
     items, total = await scanning_svc.list_scan_repos(scan_id, page, page_size, status, db)
     return build_paginated_repos(items, page, page_size, total)
@@ -279,23 +313,27 @@ async def retry_scan(
     payload: RetryRequest,
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> ScanSummary:
+) -> ScanSummary | JSONResponse:
     try:
         scan_job = await scanning_svc.retry_scan(scan_id, db)
-    except ScanNotFoundError as exc:
-        raise HTTPException(
-            status_code=404, detail={"error": {"code": "SCAN_NOT_FOUND"}}
-        ) from exc
+    except ScanNotFoundError:
+        return _error_response(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code="SCAN_NOT_FOUND",
+            message=f"Scan '{scan_id}' not found",
+        )
     except ScanConflictError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail={"error": {"code": "SCAN_CONFLICT", "message": str(exc)}},
-        ) from exc
+        return _error_response(
+            status_code=http_status.HTTP_409_CONFLICT,
+            code="SCAN_CONFLICT",
+            message=str(exc),
+        )
     except ValueError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail={"error": {"code": "NO_FAILED_REPOS", "message": str(exc)}},
-        ) from exc
+        return _error_response(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code="NO_FAILED_REPOS",
+            message=str(exc),
+        )
     return ScanSummary.model_validate(scan_job)
 
 
@@ -305,10 +343,14 @@ async def scan_events(
     request: Request,
     db: AsyncSession = Depends(get_db),  # noqa: B008
     _user: str = Depends(get_current_user),  # noqa: B008
-) -> StreamingResponse:
+) -> Response:
     scan = await scanning_svc.get_scan(scan_id, db)
     if scan is None:
-        raise HTTPException(status_code=404, detail={"error": {"code": "SCAN_NOT_FOUND"}})
+        return _error_response(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            code="SCAN_NOT_FOUND",
+            message=f"Scan '{scan_id}' not found",
+        )
     return StreamingResponse(
         event_generator(scan_id, request),
         media_type="text/event-stream",

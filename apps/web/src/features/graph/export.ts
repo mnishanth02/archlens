@@ -1,13 +1,13 @@
 import { getToken } from "@/features/auth/tokenStore";
+import { apiBaseUrl } from "@/lib/env";
 
 export async function downloadExport(
   scope: "nodes" | "edges" | "graph",
   format: "csv" | "json",
   filters: Record<string, string>,
 ): Promise<void> {
-  const base = import.meta.env.VITE_API_BASE_URL ?? window.location.origin;
   const params = new URLSearchParams({ format, ...filters });
-  const url = `${base}/api/v1/export/${scope}?${params.toString()}`;
+  const url = `${apiBaseUrl}/api/v1/export/${scope}?${params.toString()}`;
 
   const token = getToken();
   const response = await fetch(url, {

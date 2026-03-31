@@ -8,9 +8,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
 
 from archlens.api.routes.bitbucket import router as bitbucket_router
@@ -42,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    logger = get_logger(__name__)
 
     app = FastAPI(
         title="ArchLens API",
@@ -71,6 +75,88 @@ def create_app() -> FastAPI:
             return response
         finally:
             request_id_context.reset(token)
+
+    def _error_envelope(
+        status_code: int,
+        code: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "error": {
+                    "code": code,
+                    "message": message,
+                    "details": details or {},
+                    "request_id": request_id_context.get(),
+                }
+            },
+        )
+
+    def _normalize_http_exception(
+        exc: HTTPException,
+    ) -> tuple[str, str, dict[str, Any]]:
+        detail = exc.detail
+        default_code = (
+            "INTERNAL_SERVER_ERROR"
+            if exc.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR
+            else "HTTP_ERROR"
+        )
+
+        if isinstance(detail, dict):
+            nested_error = detail.get("error")
+            if isinstance(nested_error, dict):
+                code = nested_error.get("code")
+                message = nested_error.get("message")
+                raw_details = nested_error.get("details")
+                details = raw_details if isinstance(raw_details, dict) else {}
+                if isinstance(code, str) and isinstance(message, str):
+                    return code, message, details
+
+            code = detail.get("code")
+            message = detail.get("message")
+            raw_details = detail.get("details")
+            details = raw_details if isinstance(raw_details, dict) else {}
+            if isinstance(code, str) and isinstance(message, str):
+                return code, message, details
+
+            return default_code, "Request failed", {"detail": detail}
+
+        if isinstance(detail, str):
+            return default_code, detail, {}
+
+        return default_code, "Request failed", {"detail": detail} if detail is not None else {}
+
+    @app.exception_handler(HTTPException)
+    async def handle_http_exception(_: Request, exc: HTTPException) -> JSONResponse:
+        code, message, details = _normalize_http_exception(exc)
+        return _error_envelope(exc.status_code, code, message, details)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_exception(
+        _: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        return _error_envelope(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            {"errors": exc.errors()},
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception(
+            "unhandled_exception",
+            method=request.method,
+            path=request.url.path,
+        )
+        return _error_envelope(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "INTERNAL_SERVER_ERROR",
+            "Internal server error",
+        )
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")

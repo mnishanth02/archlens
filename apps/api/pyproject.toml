@@ -66,3 +66,28 @@ check_untyped_defs = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["archlens"]
+branch = true
+omit = [
+    "src/archlens/db/migrations/*",
+    "src/archlens/worker_main.py",
+    "src/archlens/worker_healthcheck.py",
+    "src/archlens/openapi_config.py",
+]
+
+[tool.coverage.report]
+# Baseline measured at 58% (2025-07-18). Threshold set per E3:
+# max(58-5, 58) rounded down to nearest 5 = 55.
+fail_under = 55
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.",
+    "@overload",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]

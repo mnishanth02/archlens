@@ -10,17 +10,18 @@ import asyncio
 import re
 import shutil
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archlens.core.config import get_settings
 from archlens.core.db import SessionLocal
 from archlens.core.logging import get_logger
-from archlens.db.models import AppSetting, ScanJob, ScanRepoStatus
+from archlens.db.models import AppSetting, Edge, ScanJob, ScanRepoStatus
 from archlens.services import scanning as scanning_svc
 from archlens.services.sse import ScanEventBus
 
@@ -65,6 +66,37 @@ async def _get_connector(session: AsyncSession):  # type: ignore[return]
 def _sanitize_credentials(text: str) -> str:
     """Remove embedded credentials from error messages."""
     return re.sub(r"://[^@]+@", "://***@", text)
+
+
+def _duration_ms(started_at: datetime | None, ended_at: datetime | None = None) -> int | None:
+    if started_at is None:
+        return None
+    finished_at = ended_at or datetime.now(UTC)
+    return max(0, int((finished_at - started_at).total_seconds() * 1000))
+
+
+def _repo_log_context(
+    *,
+    scan_id: str,
+    repo: ScanRepoStatus,
+    stage: str,
+    repo_started_at: datetime | None,
+    ended_at: datetime | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    context: dict[str, Any] = {
+        "scan_id": scan_id,
+        "project_key": repo.project_key,
+        "repo_id": repo.repo_id,
+        "repo_slug": repo.repo_slug,
+        "stage": stage,
+    }
+    duration_ms = _duration_ms(repo_started_at, ended_at)
+    if duration_ms is not None:
+        context["duration_ms"] = duration_ms
+    if extra:
+        context.update(extra)
+    return context
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +251,8 @@ async def process_repo(
     """
     settings = get_settings()
     workdir = settings.workdir / scan.id / f"{repo.project_key}_{repo.repo_slug}"
+    repo_started_at = datetime.now(UTC)
+    stage = "cloning"
 
     async def _update_repo_status(
         new_status: str,
@@ -265,7 +299,7 @@ async def process_repo(
 
     try:
         # ── cloning ──────────────────────────────────────────────────────────
-        now = datetime.now(UTC)
+        now = repo_started_at
         await _update_repo_status("running", started_at=now)
         event_bus.publish(
             scan.id, "repo.updated", _build_repo_payload(repo, "running", scan, phase="cloning")
@@ -280,9 +314,18 @@ async def process_repo(
             destination=workdir,
             branch=repo.branch,
         )
-        logger.info("repo_cloned", scan_id=scan.id, repo_slug=repo.repo_slug)
+        logger.info(
+            "repo_cloned",
+            **_repo_log_context(
+                scan_id=scan.id,
+                repo=repo,
+                stage=stage,
+                repo_started_at=repo_started_at,
+            ),
+        )
 
         # ── scanning ─────────────────────────────────────────────────────────
+        stage = "scanning"
         await _update_repo_status("running")
         event_bus.publish(
             scan.id, "repo.updated", _build_repo_payload(repo, "running", scan, phase="scanning")
@@ -310,33 +353,64 @@ async def process_repo(
                             await db2.commit()
                     logger.warning(
                         "analysis_warnings",
-                        scan_id=scan.id,
-                        repo_slug=repo.repo_slug,
-                        warnings=result.warnings,
+                        **_repo_log_context(
+                            scan_id=scan.id,
+                            repo=repo,
+                            stage=stage,
+                            repo_started_at=repo_started_at,
+                            extra={"warnings": result.warnings},
+                        ),
                     )
         else:
             logger.error(
                 "analysis_pipeline_unavailable",
-                scan_id=scan.id,
-                repo_slug=repo.repo_slug,
-                error=str(analysis_pipeline_import_error)
-                if analysis_pipeline_import_error is not None
-                else None,
+                **_repo_log_context(
+                    scan_id=scan.id,
+                    repo=repo,
+                    stage=stage,
+                    repo_started_at=repo_started_at,
+                    extra={
+                        "error": str(analysis_pipeline_import_error)
+                        if analysis_pipeline_import_error is not None
+                        else None
+                    },
+                ),
             )
             raise RuntimeError("analysis_pipeline_unavailable")
 
         # ── succeeded ────────────────────────────────────────────────────────
-        await _update_repo_status("succeeded", completed_at=datetime.now(UTC))
+        completed_at = datetime.now(UTC)
+        await _update_repo_status("succeeded", completed_at=completed_at)
         await _update_scan_counters(succeeded=True)
         event_bus.publish(
             scan.id, "repo.updated", _build_repo_payload(repo, "succeeded", scan)
         )
-        logger.info("repo_scanned", scan_id=scan.id, repo_slug=repo.repo_slug)
+        logger.info(
+            "repo_scanned",
+            **_repo_log_context(
+                scan_id=scan.id,
+                repo=repo,
+                stage=stage,
+                repo_started_at=repo_started_at,
+                ended_at=completed_at,
+            ),
+        )
 
     except Exception as exc:
         error_str = _sanitize_credentials(str(exc)[:2000])
-        logger.exception("repo_processing_failed", scan_id=scan.id, repo_slug=repo.repo_slug)
-        await _update_repo_status("failed", error_msg=error_str, completed_at=datetime.now(UTC))
+        completed_at = datetime.now(UTC)
+        logger.exception(
+            "repo_processing_failed",
+            **_repo_log_context(
+                scan_id=scan.id,
+                repo=repo,
+                stage=stage,
+                repo_started_at=repo_started_at,
+                ended_at=completed_at,
+                extra={"error": error_str},
+            ),
+        )
+        await _update_repo_status("failed", error_msg=error_str, completed_at=completed_at)
         await _update_scan_counters(succeeded=False)
         event_bus.publish(
             scan.id, "repo.updated", _build_repo_payload(repo, "failed", scan)
@@ -376,6 +450,39 @@ async def _finalize_scan(scan: ScanJob, event_bus: ScanEventBus) -> None:
         total = len(repos)
         succeeded = sum(1 for r in repos if r.status == "succeeded")
         failed = sum(1 for r in repos if r.status == "failed")
+        warning_count = sum(len(r.warnings or []) for r in repos)
+        repo_durations_ms = [
+            int((r.completed_at - r.started_at).total_seconds() * 1000)
+            for r in repos
+            if r.started_at is not None and r.completed_at is not None
+        ]
+        avg_repo_duration_ms = (
+            int(sum(repo_durations_ms) / len(repo_durations_ms))
+            if repo_durations_ms
+            else None
+        )
+        edge_rows = (
+            await db.execute(
+                select(Edge.confidence, Edge.status, func.count())
+                .where(Edge.last_seen_scan_id == scan.id)
+                .group_by(Edge.confidence, Edge.status)
+            )
+        ).all()
+        edge_counts_by_confidence: dict[str, int] = {}
+        edge_counts_by_status: dict[str, int] = {}
+        edge_counts_by_confidence_status: dict[str, dict[str, int]] = {}
+
+        for confidence, edge_status, count in edge_rows:
+            if confidence is None or edge_status is None:
+                continue
+            count_value = int(count)
+            edge_counts_by_confidence[confidence] = (
+                edge_counts_by_confidence.get(confidence, 0) + count_value
+            )
+            edge_counts_by_status[edge_status] = (
+                edge_counts_by_status.get(edge_status, 0) + count_value
+            )
+            edge_counts_by_confidence_status.setdefault(confidence, {})[edge_status] = count_value
 
         if failed == 0:
             final_status = "succeeded"
@@ -385,12 +492,16 @@ async def _finalize_scan(scan: ScanJob, event_bus: ScanEventBus) -> None:
             final_status = "partial"
 
         s = await db.get(ScanJob, scan.id)
+        finalized_at = datetime.now(UTC)
         if s:
             s.status = final_status
             s.scanned = succeeded
             s.failed = failed
-            s.updated_at = datetime.now(UTC)
+            s.updated_at = finalized_at
             await db.commit()
+            scan_duration_ms = _duration_ms(s.created_at, finalized_at)
+        else:
+            scan_duration_ms = _duration_ms(scan.created_at, finalized_at)
 
     sse_event = "scan.completed" if final_status in ("succeeded", "partial") else "scan.failed"
     event_bus.publish(
@@ -404,7 +515,20 @@ async def _finalize_scan(scan: ScanJob, event_bus: ScanEventBus) -> None:
             "failed": failed,
         },
     )
-    logger.info("scan_finalized", scan_id=scan.id, status=final_status)
+    logger.info(
+        "scan_finalized",
+        scan_id=scan.id,
+        status=final_status,
+        total_repos=total,
+        scanned=succeeded,
+        failed=failed,
+        duration_ms=scan_duration_ms,
+        avg_repo_duration_ms=avg_repo_duration_ms,
+        warning_count=warning_count,
+        edge_counts_by_confidence=edge_counts_by_confidence,
+        edge_counts_by_status=edge_counts_by_status,
+        edge_counts_by_confidence_status=edge_counts_by_confidence_status,
+    )
 
 
 # ---------------------------------------------------------------------------

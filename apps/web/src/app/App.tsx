@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/errors/ErrorBoundary";
 import { Providers } from "./providers";
 
 /**
@@ -5,5 +6,9 @@ import { Providers } from "./providers";
  * This separation makes it easy to swap providers in tests.
  */
 export function App() {
-  return <Providers />;
+  return (
+    <ErrorBoundary>
+      <Providers />
+    </ErrorBoundary>
+  );
 }

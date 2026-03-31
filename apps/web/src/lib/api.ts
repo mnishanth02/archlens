@@ -12,14 +12,13 @@
 
 export { ApiError } from "@/lib/api-error";
 import { ApiError } from "@/lib/api-error";
+import { apiBaseUrl } from "@/lib/env";
 
 // Token is fetched from the in-memory store (no localStorage).
 import { getToken } from "@/features/auth/tokenStore";
 
 function buildUrl(path: string, params?: Record<string, string>): string {
-  const base =
-    import.meta.env.VITE_API_BASE_URL ?? window.location.origin;
-  const url = new URL(path, base);
+  const url = new URL(path, apiBaseUrl);
   if (params) {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   }

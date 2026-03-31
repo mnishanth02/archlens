@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: media-service
+
+cloud:
+  aws:
+    s3:
+      bucket: my-media-bucket
+    region:
+      static: us-east-1
+    stack:
+      auto: false
+
+server:
+  port: 8080

@@ -6,13 +6,14 @@ All endpoints require authentication via ``Depends(get_current_user)``.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archlens.core.db import get_db
+from archlens.core.logging import request_id_context
 from archlens.core.security import get_current_user
 from archlens.schemas.graph import (
     EdgeCurationRequest,
@@ -49,17 +50,32 @@ _STATUS_MAP: dict[str, int] = {
 }
 
 
-def _error_response(exc: GraphServiceError) -> JSONResponse:
-    status_code = _STATUS_MAP.get(exc.code, 500)
+def _error_response(
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={
             "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": exc.details,
+                "code": code,
+                "message": message,
+                "details": details or {},
+                "request_id": request_id_context.get(),
             }
         },
+    )
+
+
+def _graph_error_response(exc: GraphServiceError) -> JSONResponse:
+    return _error_response(
+        status_code=_STATUS_MAP.get(exc.code, 500),
+        code=exc.code,
+        message=exc.message,
+        details=exc.details,
     )
 
 
@@ -107,9 +123,13 @@ async def get_node(
     try:
         detail = await graph_service.get_node(db, node_id)
     except GraphServiceError as exc:
-        return _error_response(exc)
+        return _graph_error_response(exc)
     if detail is None:
-        raise HTTPException(status_code=404, detail=f"Node '{node_id}' not found")
+        return _error_response(
+            status_code=404,
+            code="NODE_NOT_FOUND",
+            message=f"Node '{node_id}' not found",
+        )
     return detail
 
 
@@ -138,7 +158,7 @@ async def get_neighbors(
             edge_types=parsed_edge_types,
         )
     except NodeNotFoundError as exc:
-        return _error_response(exc)
+        return _graph_error_response(exc)
 
 
 # ---------------------------------------------------------------------------
@@ -193,9 +213,13 @@ async def get_edge(
     try:
         detail = await graph_service.get_edge(db, edge_id)
     except GraphServiceError as exc:
-        return _error_response(exc)
+        return _graph_error_response(exc)
     if detail is None:
-        raise HTTPException(status_code=404, detail=f"Edge '{edge_id}' not found")
+        return _error_response(
+            status_code=404,
+            code="EDGE_NOT_FOUND",
+            message=f"Edge '{edge_id}' not found",
+        )
     return detail
 
 
@@ -218,7 +242,7 @@ async def curate_edge(
         await db.commit()
         return EdgeOut.model_validate(edge)
     except EdgeNotFoundError as exc:
-        return _error_response(exc)
+        return _graph_error_response(exc)
 
 
 # ---------------------------------------------------------------------------

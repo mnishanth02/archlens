@@ -1,10 +1,35 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { AuthGate } from "@/features/auth/AuthGate";
 import { LoginPage } from "@/features/auth/LoginPage";
-import { ScansPage } from "@/pages/scans/ScansPage";
-import { GraphPage } from "@/pages/graph/GraphPage";
-import { SettingsPage } from "@/pages/settings/SettingsPage";
+
+// Code-split page-level routes (Phase 4 Stream C / E6)
+const ScansPage = lazy(() =>
+  import("@/pages/scans/ScansPage").then((m) => ({ default: m.ScansPage })),
+);
+const GraphPage = lazy(() =>
+  import("@/pages/graph/GraphPage").then((m) => ({ default: m.GraphPage })),
+);
+const SettingsPage = lazy(() =>
+  import("@/pages/settings/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
+
+function SuspenseRoute({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-full items-center justify-center">
+          Loading…
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -25,15 +50,27 @@ export const router = createBrowserRouter([
       },
       {
         path: "scans",
-        element: <ScansPage />,
+        element: (
+          <SuspenseRoute>
+            <ScansPage />
+          </SuspenseRoute>
+        ),
       },
       {
         path: "graph",
-        element: <GraphPage />,
+        element: (
+          <SuspenseRoute>
+            <GraphPage />
+          </SuspenseRoute>
+        ),
       },
       {
         path: "settings",
-        element: <SettingsPage />,
+        element: (
+          <SuspenseRoute>
+            <SettingsPage />
+          </SuspenseRoute>
+        ),
       },
     ],
   },
